@@ -2713,7 +2713,11 @@
           } else if (d.type === 'rect' && d.points.length === 2) {
             const x1 = indexToX(d.points[0].index), y1 = priceToY(d.points[0].price, mainPane, range);
             const x2 = indexToX(d.points[1].index), y2 = priceToY(d.points[1].price, mainPane, range);
-            if ([[x1, y1, x2, y1], [x2, y1, x2, y2], [x2, y2, x1, y2], [x1, y2, x1, y1]].some(([ax, ay, bx, by]) => distToSegment(mx, my, ax, ay, bx, by) <= 7 * tol)) {
+            const l = d.extendLeft ? 0 : Math.min(x1, x2), r = d.extendRight ? chartW : Math.max(x1, x2);
+            const edges = [[l, y1, r, y1], [l, y2, r, y2]];
+            if (!d.extendLeft) edges.push([l, y1, l, y2]);
+            if (!d.extendRight) edges.push([r, y1, r, y2]);
+            if (edges.some(([ax, ay, bx, by]) => distToSegment(mx, my, ax, ay, bx, by) <= 7 * tol)) {
               return { drawing: d, handleIndex: -1 };
             }
           } else if (d.type === 'circle' && d.points.length === 2) {
@@ -3691,9 +3695,15 @@
         } else if (d.type === 'rect' && d.points.length === 2) {
           const x1 = indexToX(d.points[0].index), y1 = priceToY(d.points[0].price, pane, range);
           const x2 = indexToX(d.points[1].index), y2 = priceToY(d.points[1].price, pane, range);
-          const [l, t, w, h] = [Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)];
-          if (d.fill !== false) { ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = strokeColor + '1A'; ctx.fillRect(l, t, w, h); ctx.restore(); }
-          ctx.strokeRect(l, t, w, h);
+          // 좌우 연장: 연장한 쪽은 차트 끝까지 늘리고 그쪽 세로선은 그리지 않음
+          const l = d.extendLeft ? 0 : Math.min(x1, x2), r = d.extendRight ? chartW : Math.max(x1, x2);
+          const t = Math.min(y1, y2), b = Math.max(y1, y2);
+          if (d.fill !== false) { ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = strokeColor + '1A'; ctx.fillRect(l, t, r - l, b - t); ctx.restore(); }
+          ctx.beginPath();
+          ctx.moveTo(l, t); ctx.lineTo(r, t); ctx.moveTo(l, b); ctx.lineTo(r, b);
+          if (!d.extendLeft) { ctx.moveTo(l, t); ctx.lineTo(l, b); }
+          if (!d.extendRight) { ctx.moveTo(r, t); ctx.lineTo(r, b); }
+          ctx.stroke();
         } else if (d.type === 'circle' && d.points.length === 2) {
           const cx = indexToX(d.points[0].index), cy = priceToY(d.points[0].price, pane, range);
           const r = Math.hypot(indexToX(d.points[1].index) - cx, priceToY(d.points[1].price, pane, range) - cy);
@@ -5255,7 +5265,7 @@
         scheduleRender();
       }
 
-      const EXTENDABLE = ['trendline', 'curve', 'channel', 'fib', 'fibchannel'];
+      const EXTENDABLE = ['trendline', 'curve', 'channel', 'fib', 'fibchannel', 'rect'];
       const drawingStyleBar = document.getElementById('drawingStyleBar');
       const styleBarDragHandle = document.getElementById('styleBarDragHandle');
       let styleBarPosition = null;
