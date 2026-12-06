@@ -1157,11 +1157,15 @@
           try { return window.localStorage.getItem(key); } catch (e) { return memStorage[key] || null; }
         },
         set(key, val) {
+          let old = null;
+          try { old = window.localStorage.getItem(key); } catch (e) { old = memStorage[key] ?? null; }
           memStorage[key] = val;
           try { window.localStorage.setItem(key, val); } catch (e) {}
-          saveToAccount?.(key, val);
+          if (saveToAccount) saveToAccount(key, val);
+          else if (key.startsWith('cj_') && old !== val) earlyWrites.add(key);
         }
       };
+      const earlyWrites = new Set(); // 계정 내용을 받기 전에 바뀐 값 (받은 뒤 서버에 올림)
       let saveToAccount = null; // 로그인 후 계정 저장이 준비되면 채워짐
 
       // 로그인: studio·스도쿠 앱과 같은 Supabase 프로젝트 (공개 키). 허용 계정은 서버 표 chartjet_allowed
@@ -1510,6 +1514,8 @@
           if (!sv) continue;
           if (ind.params && sv.params) ind.params = { ...ind.params, ...sv.params };
           if (ind.colors && sv.colors) ind.colors = { ...ind.colors, ...sv.colors };
+          if (typeof sv.active === 'boolean') ind.active = sv.active;
+          if (Number.isFinite(sv.height) && ind.height) ind.height = sv.height;
         }
         return list;
       }
@@ -1517,7 +1523,7 @@
       function saveIndicatorSettings() {
         const out = {};
         for (const ind of state.indicators) {
-          if (ind.params || ind.colors) out[ind.id] = { params: ind.params, colors: ind.colors };
+          out[ind.id] = { params: ind.params, colors: ind.colors, active: ind.active, height: ind.height };
         }
         safeStorage.set('cj_ind_settings', JSON.stringify(out));
       }
@@ -1801,6 +1807,13 @@
         }
       }
 
+      // 야후가 밝힌 거래소별 지연: 한국 20분, CME 그룹 10분, 미국 주식 실시간
+      function delayLabel(meta) {
+        if (!relaySymbol(meta)) return 'LIVE';
+        const minutes = { KOSPI: 20, KOSDAQ: 20, CME: 10 }[meta.cat] || 0;
+        return minutes ? '-' + minutes + 'm' : 'LIVE';
+      }
+
       // 월봉을 해마다 한 봉으로 묶음 (UTC 기준 연도)
       function groupByYear(candles) {
         const years = new Map();
@@ -1816,7 +1829,7 @@
       function setSource(status, meta) {
         state.sourceStatus = status;
         const el = document.getElementById('dataSourceBadge');
-        const labels = { live: relaySymbol(meta) ? '지연 시세' : 'LIVE', loading: '연결 중', stale: '갱신 지연', offline: '연결 실패', lookup: '종목 검색' };
+        const labels = { live: delayLabel(meta), loading: '연결 중', stale: '갱신 지연', offline: '연결 실패', lookup: '종목 검색' };
         el.textContent = labels[status];
         el.title = (MARKET_LABELS[meta.cat] || meta.exchange) + ' · ' + labels[status];
         el.style.color = status === 'live' ? 'var(--up)' : 'var(--accent)';
@@ -1832,6 +1845,10 @@
 
       function updateChartCandles(candles, meta) {
         state.candles = candles;
+        if (placeDrawings()) {
+          committedDrawings = serializeDrawings();
+          safeStorage.set('cj_drawings_' + state.symbol, committedDrawings);
+        }
         if (candles.length) {
           const last = candles[candles.length - 1];
           state.watchlistPrices[meta.symbol] = {
@@ -1889,6 +1906,7 @@
         candleRequest = null;
         state.symbol = symbol;
         state.timeframe = tf;
+        safeStorage.set('cj_last_view', JSON.stringify({ symbol, tf }));
         const meta = getSymbolMeta(symbol);
 
         document.getElementById('legendSymbol').textContent = displayName(meta);
@@ -1905,8 +1923,8 @@
         document.getElementById('legendChange').textContent = '';
         document.getElementById('legendOhlc').textContent = '';
         document.getElementById('legendMaRow').querySelectorAll('[data-ma-val]').forEach(el => { el.textContent = '–'; });
-        state.drawings = loadJson('cj_drawings_' + symbol, []);
-        committedDrawings = JSON.stringify(state.drawings);
+        hydrateDrawings(loadJson('cj_drawings_' + symbol, []));
+        committedDrawings = safeStorage.get('cj_drawings_' + symbol) || '[]';
         updateUndoButton();
         state.selectedDrawingId = null;
         state.draftDrawing = null;
@@ -2186,8 +2204,74 @@
         document.getElementById('btnUndoDrawing').disabled = !drawingUndoHistory.get(state.symbol)?.length;
       }
 
+      // 캔들 순번 ↔ 시각. 캔들 사이·바깥은 비례로 계산해서 다른 봉 주기에서도 같은 시각에 놓임
+      function indexToTime(idx) {
+        const c = state.candles, n = c.length, step = TF_MS[state.timeframe] || 3600000;
+        if (!n || !Number.isFinite(idx)) return NaN;
+        if (idx <= 0) return c[0].time + idx * step;
+        if (idx >= n - 1) return c[n - 1].time + (idx - (n - 1)) * step;
+        const i = Math.floor(idx);
+        return c[i].time + (idx - i) * (c[i + 1].time - c[i].time);
+      }
+      function timeToIndex(time) {
+        const c = state.candles, n = c.length, step = TF_MS[state.timeframe] || 3600000;
+        if (!n || !Number.isFinite(time)) return NaN;
+        let idx;
+        if (time <= c[0].time) idx = (time - c[0].time) / step;
+        else if (time >= c[n - 1].time) idx = n - 1 + (time - c[n - 1].time) / step;
+        else {
+          let lo = 0, hi = n - 1;
+          while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid].time <= time) lo = mid; else hi = mid; }
+          idx = lo + (time - c[lo].time) / (c[hi].time - c[lo].time);
+        }
+        return Math.abs(idx - Math.round(idx)) < 1e-6 ? Math.round(idx) : idx;
+      }
+      // 저장할 때는 시각과 가격만 남김
+      function serializeDrawings() {
+        return JSON.stringify(state.drawings.map(d => ({
+          ...d,
+          points: d.points.map(p => {
+            const time = state.candles.length ? indexToTime(p.index) : p.time;
+            return Number.isFinite(time) ? { time, price: p.price } : { index: p.index, price: p.price };
+          })
+        })));
+      }
+      // 저장된 작도를 지금 캔들에 맞춰 순번을 다시 계산 (예전 순번 저장분은 지금 위치로 시각을 매김)
+      function placeDrawings() {
+        if (!state.candles.length) return false;
+        let migrated = false;
+        for (const d of state.drawings) {
+          for (const p of d.points) {
+            if (Number.isFinite(p.time)) p.index = timeToIndex(p.time);
+            else if (Number.isFinite(p.index)) { p.time = indexToTime(p.index); migrated = true; }
+          }
+        }
+        return migrated;
+      }
+      function hydrateDrawings(list) {
+        state.drawings = Array.isArray(list) ? list : [];
+        for (const d of state.drawings) for (const p of d.points || []) if (Number.isFinite(p.time)) p.index = NaN;
+      }
+
+      const DRAWING_STYLE_KEYS = ['lineStyle', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
+      const drawingStyles = loadJson('cj_drawing_styles', {});
+      // 고른 작도의 모양을 그 도구의 마지막 설정으로 기억
+      function rememberDrawingStyle() {
+        const d = state.drawings.find(x => x.id === state.selectedDrawingId);
+        if (!d) return;
+        const style = {};
+        for (const key of DRAWING_STYLE_KEYS) if (d[key] !== undefined) style[key] = d[key];
+        if (JSON.stringify(drawingStyles[d.type] || {}) === JSON.stringify(style)) return;
+        drawingStyles[d.type] = JSON.parse(JSON.stringify(style));
+        safeStorage.set('cj_drawing_styles', JSON.stringify(drawingStyles));
+      }
+      function lastDrawingStyle(type) {
+        return JSON.parse(JSON.stringify(drawingStyles[type] || {}));
+      }
+
       function saveDrawings() {
-        const current = JSON.stringify(state.drawings);
+        rememberDrawingStyle();
+        const current = serializeDrawings();
         if (current === committedDrawings) return;
         const history = drawingUndoHistory.get(state.symbol) || [];
         history.push(committedDrawings);
@@ -2202,7 +2286,8 @@
         const previous = drawingUndoHistory.get(state.symbol)?.pop();
         if (previous === undefined) return;
         committedDrawings = previous;
-        state.drawings = JSON.parse(previous);
+        hydrateDrawings(JSON.parse(previous));
+        placeDrawings();
         state.dragMode = null;
         state.selectedDrawingId = null;
         state.hoveredDrawingId = null;
@@ -3702,7 +3787,7 @@
         indContainer.querySelectorAll('[data-ind-chk]').forEach(el => {
           el.onchange = () => {
             const found = getInd(el.dataset.indChk);
-            if (found) { found.active = el.checked; scheduleRender(); }
+            if (found) { found.active = el.checked; saveIndicatorSettings(); scheduleRender(); }
           };
         });
         indContainer.querySelectorAll('[data-ind-expand]').forEach(el => {
@@ -3811,7 +3896,7 @@
         if (state.activeTool !== 'crosshair' && my <= mainPane.bottom) {
           const pt = snapPointToCandle(mx, my, mainPane, range);
           if (state.activeTool === 'hline') {
-            const d = { id: Date.now() + '', type: 'hline', points: [pt] };
+            const d = { id: Date.now() + '', type: 'hline', points: [pt], ...lastDrawingStyle('hline') };
             state.drawings.push(d); state.selectedDrawingId = d.id;
             saveDrawings(); setActiveTool('crosshair'); updateDrawingStyleBar(); scheduleRender(); return;
           }
@@ -3819,7 +3904,8 @@
             state.draftDrawing = {
               id: 'draft', type: state.activeTool, points: [pt, { ...pt }],
               fill: true, extendLeft: false, extendRight: false,
-              levels: state.activeTool === 'fibchannel' ? [...DEFAULT_FIB_CHANNEL_LEVELS] : undefined
+              levels: state.activeTool === 'fibchannel' ? [...DEFAULT_FIB_CHANNEL_LEVELS] : undefined,
+              ...lastDrawingStyle(state.activeTool)
             };
             if (state.activeTool === 'fibchannel') document.getElementById('drawingHint').textContent = '피보나치 채널 (2/3): 기준선 끝점을 찍으세요';
             else if (state.activeTool === 'channel') document.getElementById('drawingHint').textContent = '평행 채널 (2/3): 기준선 끝점을 찍으세요';
@@ -3944,6 +4030,7 @@
       // 마우스·터치 공통: 떼기
       function pointerUp() {
         if (state.dragMode === 'dragHandle' || state.dragMode === 'moveDrawing') saveDrawings();
+        if (state.dragMode === 'paneResize') saveIndicatorSettings();
         state.dragMode = null;
         setUiDim(false);
       }
@@ -4648,7 +4735,9 @@
          11. IMMEDIATE SYNCHRONOUS INITIALIZATION
       ===================================================================== */
       applyTheme(state.theme);
-      loadSymbolData('BTCUSDT', '1H');
+      const lastView = loadJson('cj_last_view', {});
+      loadSymbolData(typeof lastView.symbol === 'string' && lastView.symbol ? lastView.symbol : 'BTCUSDT',
+        TF_MS[lastView.tf] ? lastView.tf : '1H');
 
       const gate = document.getElementById('authGate');
       const gateText = document.getElementById('authGateText');
@@ -4674,44 +4763,54 @@
       }
       // 서버 내용으로 이 기기를 맞춤. 화면을 다시 불러와야 하면 true
       async function loadAccountState(userId) {
-        const { data: rows, error } = await sb.from('chartjet_state').select('key, value');
+        const owner = safeStorage.get(OWNER_KEY);
+        const since = owner === userId ? localStorage.getItem('chartjet_synced_at') : null;
+        let query = sb.from('chartjet_state').select('key, value, updated_at');
+        if (since) query = query.gt('updated_at', since); // 처음 이후엔 바뀐 것만
+        const { data: rows, error } = await query;
         if (error) {
           showToast('저장된 내용을 불러오지 못했습니다. 이 기기 내용으로 보여 줍니다.');
           return false;
         }
-        const owner = safeStorage.get(OWNER_KEY);
         const pending = new Map();
         let timer = 0;
         const flush = () => {
           clearTimeout(timer);
           if (!pending.size) return;
-          const batch = [...pending].map(([key, value]) => ({ user_id: userId, key, value, updated_at: new Date().toISOString() }));
+          const batch = [...pending].map(([key, value]) => ({ user_id: userId, key, value }));
           pending.clear();
           sb.from('chartjet_state').upsert(batch).then(({ error: saveError }) => {
             if (saveError) showToast('서버에 저장하지 못했습니다.');
           });
         };
-        if (!rows.length && (!owner || owner === userId)) {
+        const latest = rows.reduce((max, row) => (row.updated_at > max ? row.updated_at : max), since || '');
+        if (latest) localStorage.setItem('chartjet_synced_at', latest);
+
+        if (!since && !rows.length && (!owner || owner === userId)) {
           // 처음 쓰는 계정: 이 기기에 있던 내용을 서버로 옮김
           for (const key of localStateKeys()) pending.set(key, localStorage.getItem(key));
-        } else {
+        } else if (!since) {
+          // 이 기기에서 처음 받는 계정: 서버 내용으로 통째로 맞춤
           const server = new Map(rows.map(row => [row.key, row.value]));
-          const local = localStateKeys();
-          const changed = server.size !== local.length || local.some(key => server.get(key) !== localStorage.getItem(key));
-          // 방금 서버 내용으로 다시 불러온 직후라면, 그 사이 앱이 고친 값(예: 옛 기본 색 정리)을 서버에 올리고 끝냄
-          const justSynced = Date.now() - Number(sessionStorage.getItem('chartjet_synced') || 0) < 15000;
-          sessionStorage.removeItem('chartjet_synced');
-          if (changed && justSynced) {
-            for (const key of local) if (server.get(key) !== localStorage.getItem(key)) pending.set(key, localStorage.getItem(key));
-          } else if (changed) {
-            sessionStorage.setItem('chartjet_synced', String(Date.now()));
-            for (const key of local) if (!server.has(key)) localStorage.removeItem(key);
-            for (const [key, value] of server) localStorage.setItem(key, value);
-            localStorage.setItem(OWNER_KEY, userId);
+          for (const key of localStateKeys()) if (!server.has(key)) localStorage.removeItem(key);
+          for (const [key, value] of server) localStorage.setItem(key, value);
+          localStorage.setItem(OWNER_KEY, userId);
+          if (!rows.length) localStorage.setItem('chartjet_synced_at', new Date(0).toISOString());
+          location.reload();
+          return true;
+        } else {
+          // 다른 기기에서 바뀐 것만 반영. 그 사이 이 기기에서 바꾼 값은 서버로 올림
+          const changed = rows.filter(row => localStorage.getItem(row.key) !== row.value);
+          for (const row of changed) { localStorage.setItem(row.key, row.value); earlyWrites.delete(row.key); }
+          for (const key of earlyWrites) pending.set(key, localStorage.getItem(key));
+          if (changed.length) {
+            for (const [key, value] of pending) localStorage.setItem(key, value);
+            flush();
             location.reload();
             return true;
           }
         }
+        earlyWrites.clear();
         try { localStorage.setItem(OWNER_KEY, userId); } catch {}
         saveToAccount = (key, value) => {
           if (!key.startsWith('cj_')) return;
