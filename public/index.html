@@ -1264,8 +1264,13 @@
       }
 
       // 화면에 보일 종목명. 미국 종목은 ' - Common Stock' 같은 뒷부분을 뗌
+      // 바이낸스는 영어 이름만 (예: '비트코인 (Bitcoin) 무기한' → 'Bitcoin Perpetual')
       function displayName(meta) {
-        const name = meta.cat === 'US' ? String(meta.name || '').split(' - ')[0] : meta.name;
+        let name = meta.cat === 'US' ? String(meta.name || '').split(' - ')[0] : meta.name;
+        if (meta.cat === 'SPOT' || meta.cat === 'FUTURES') {
+          const english = String(name || '').match(/\(([^)]+)\)/)?.[1] || String(name || '').replace(/\s*무기한$/, '');
+          name = english + (/\.P$/.test(meta.symbol) || / 무기한$/.test(meta.name || '') ? ' Perpetual' : '');
+        }
         return name || meta.ticker || meta.symbol;
       }
 
