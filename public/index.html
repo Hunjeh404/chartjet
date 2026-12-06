@@ -3364,6 +3364,7 @@
           const lastY = Math.round(priceToY(last.close, pane, range)) + 0.5;
           ctx.save();
           ctx.strokeStyle = last.close >= last.open ? theme.up : theme.down;
+          ctx.globalAlpha = 0.7; // 투명도 30%
           ctx.setLineDash([3, 3]);
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(0, lastY); ctx.lineTo(chartW, lastY); ctx.stroke();
