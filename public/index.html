@@ -655,6 +655,21 @@
     #scaleSettingsPopup[hidden] { display: none; }
     #extremeMenu { position: absolute; z-index: 32; width: 176px; padding: 4px; border-radius: 8px; cursor: default; }
     #extremeMenu[hidden] { display: none; }
+    /* 모바일 레일: 십자선 + 최근 도구 3개 + 전체 도구, 나머지는 팝업에서 */
+    body.compact-rail #toolColumn > * { order: var(--o, 20); }
+    body.compact-rail #toolColumn .tool-btn:not([data-tool="crosshair"]):not(.recent),
+    body.compact-rail #btnToggleDrawings, body.compact-rail #btnDeleteDrawing { display: none; }
+    #btnAllTools[hidden] { display: none; }
+    /* 세로 화면: 버튼 수가 줄어든 만큼 레일 폭은 그대로 두고 누르는 높이를 40px로 */
+    @media (min-height: 560px) {
+      body.compact-rail #leftRail .rail-btn { height: 40px; width: var(--rail-width); border-radius: 0; }
+    }
+    #toolsMenu { position: fixed; z-index: 60; width: 188px; max-height: calc(100vh - 16px); overflow: auto; padding: 4px; border-radius: 8px; }
+    #toolsMenu[hidden] { display: none; }
+    #toolsMenu button { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 6px; font-size: 13px; color: var(--text-strong); text-align: left; }
+    #toolsMenu button:active, #toolsMenu button.active { background: var(--bg-hover); }
+    #toolsMenu button svg { width: 18px; height: 18px; flex: none; }
+    #toolsMenu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--border-color); }
     #extremeMenu .tv-btn { display: flex; width: 100%; min-height: 34px; justify-content: flex-start; align-items: center; gap: 6px; padding: 5px 9px; font-size: 12px; text-align: left; }
     #extremeMenu .em-sub { margin-left: auto; font-size: 11px; color: var(--text-secondary); }
     #extremeMenu .em-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; max-height: min(332px, calc(100vh - 90px)); overflow: auto; }
@@ -897,7 +912,7 @@
     <div class="w-7 h-px bg-[var(--border-color)] my-1 shrink-0"></div>
 
     <!-- DRAWING TOOLS -->
-    <div class="flex flex-col items-center gap-0.5 shrink-0 w-full">
+    <div id="toolColumn" class="flex flex-col items-center gap-0.5 shrink-0 w-full">
       <button data-tool="crosshair" class="rail-btn tool-btn active" title="십자선 / 선택 (Esc)">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/></svg>
       </button>
@@ -937,6 +952,10 @@
       </button>
       <button data-tool="measure" class="rail-btn tool-btn" title="측정 도구 (가격 · % · 봉 수)">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 7 7 21l-4-4L17 3l4 4z"/><path d="m14 6 2 2m-5 1 2 2m-5 1 2 2"/></svg>
+      </button>
+
+      <button id="btnAllTools" type="button" class="rail-btn" title="전체 도구" aria-label="전체 도구" aria-haspopup="menu" aria-expanded="false" hidden>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
       </button>
 
       <div class="w-6 h-px bg-[var(--border-color)] my-1 shrink-0"></div>
@@ -1260,6 +1279,9 @@
       </div>
     </div>
   </div>
+
+  <!-- 모바일: 전체 도구 팝업 -->
+  <div id="toolsMenu" class="cj-popover" role="menu" aria-label="전체 도구" hidden></div>
 
   <!-- TOAST -->
   <div id="toast" class="hidden fixed bottom-10 left-1/2 -translate-x-1/2 cj-popover cj-text-strong px-3.5 py-2 rounded-lg text-xs font-medium z-50 pointer-events-none"></div>
@@ -2032,6 +2054,7 @@
             price: last.close, prevClose: candles[candles.length - 2]?.close ?? last.open
           };
         }
+        if (!(dayRef.symbol === meta.symbol && dayRef.prevClose > 0)) refreshDayRef(); // 로그인 전에 실패했으면 데이터가 오면 다시
         recomputeAllIndicators();
         if (state.activeDrawer === 'watchlist') renderWatchlist();
         scheduleRender();
@@ -2087,6 +2110,7 @@
         state.friendView = friend || null;
         if (!friend) safeStorage.set('cj_last_view', JSON.stringify({ symbol, tf }));
         // 주소에 종목을 담아 둠 (?s=AAPL): 이 주소를 공유하면 받은 사람도 같은 종목으로 열림
+        if (dayRef.symbol !== symbol) { dayRef = { symbol, prevClose: null }; refreshDayRef(); }
         const pageUrl = new URL(location.href);
         if (pageUrl.searchParams.get('s') !== symbol) { pageUrl.searchParams.set('s', symbol); history.replaceState(history.state, '', pageUrl); }
         if (friend) setActiveTool('crosshair');
@@ -3763,22 +3787,47 @@
         return { candle, up: diff >= 0, change: (diff >= 0 ? '+' : '') + pct.toFixed(2) + '%' };
       }
 
+      // 전일 종가: 관심종목과 같은 기준 (업비트 전일 종가, 바이낸스 24시간 전 가격, 주식·선물은 야후 전일 종가)
+      let dayRef = { symbol: '', prevClose: null };
+      async function refreshDayRef() {
+        const meta = getSymbolMeta(state.symbol), symbol = meta.symbol;
+        try {
+          let prev = null;
+          if (meta.cat === 'UPBIT') prev = (await (await fetch(`${UPBIT_HOST}/ticker?markets=${meta.apiSymbol}`)).json())[0]?.prev_closing_price;
+          else if (meta.cat === 'SPOT' || meta.cat === 'FUTURES') prev = +(await (await fetch(`${BINANCE_HOST[meta.cat]}/ticker/24hr?symbol=${meta.apiSymbol}`)).json()).openPrice;
+          else if (relaySymbol(meta)) prev = (await relayFetch({ action: 'quotes', symbols: [relaySymbol(meta)] })).quotes?.[relaySymbol(meta)]?.[1];
+          if (state.symbol === symbol && prev > 0) { dayRef = { symbol, prevClose: prev }; scheduleRender(); }
+        } catch { /* 다음 차례에 다시 */ }
+      }
+      setInterval(() => { if (document.visibilityState !== 'hidden') refreshDayRef(); }, 60000);
+      function dayPrevClose() {
+        const live = watchQuotes[state.symbol]?.prevClose;
+        if (live > 0) return live;
+        if (dayRef.symbol === state.symbol && dayRef.prevClose > 0) return dayRef.prevClose;
+        return state.timeframe === '1D' ? state.candles[state.candles.length - 2]?.close ?? null : null;
+      }
+
       function updateFloatingLegends() {
         const idx = state.mouse.inside
           ? Math.max(0, Math.min(state.candles.length - 1, Math.round(xToIndex(state.mouse.x))))
           : state.candles.length - 1;
         if (!state.candles[idx]) return;
-        const { candle: c, up, change } = getCandleQuote(idx);
+        const { candle: c, change } = getCandleQuote(idx);
         const cls = c.close >= c.open ? 'text-up' : 'text-down';
-        const chgCls = up ? 'text-up' : 'text-down';
+        // 상단: 십자선·퍼센트 축과 상관없이 최신 가격과 전일 종가 대비 등락률
+        const last = state.candles[state.candles.length - 1], prev = dayPrevClose();
+        const dayPct = prev ? (last.close - prev) / prev * 100 : null;
+        const chgCls = dayPct === null ? 'cj-text-muted' : dayPct >= 0 ? 'text-up' : 'text-down';
         const priceEl = document.getElementById('legendPrice');
-        priceEl.textContent = formatPrice(c.close);
+        priceEl.textContent = formatMarketPrice(last.close);
         priceEl.className = 'font-mono num text-[12px] font-semibold ' + chgCls;
         const chgEl = document.getElementById('legendChange');
-        chgEl.textContent = change;
+        chgEl.textContent = dayPct === null ? '' : (dayPct >= 0 ? '+' : '') + dayPct.toFixed(2) + '%';
         chgEl.className = 'font-mono num text-[11px] ' + chgCls;
 
+        // 펼침: 가리킨 봉의 날짜와 시고저종
         document.getElementById('legendOhlc').innerHTML = `
+          <span class="cj-text-muted">${formatTimeLabel(c.time, true)}</span>
           <span>시 <b class="${cls}">${formatPrice(c.open)}</b></span>
           <span>고 <b class="${cls}">${formatPrice(c.high)}</b></span>
           <span>저 <b class="${cls}">${formatPrice(c.low)}</b></span>
@@ -5132,6 +5181,47 @@
         scheduleRender();
       }
 
+      // 모바일 레일: 최근 쓴 도구 3개만 레일에, 전체는 이름 붙은 팝업으로
+      const COMPACT_RAIL = IS_COARSE;
+      let recentTools = loadJson('cj_recent_tools', ['trendline', 'hline', 'channel']).slice(0, 3);
+      function applyRecentTools() {
+        if (!COMPACT_RAIL) return;
+        document.querySelectorAll('#toolColumn .tool-btn').forEach(btn => {
+          const i = recentTools.indexOf(btn.dataset.tool);
+          btn.classList.toggle('recent', i >= 0);
+          btn.style.setProperty('--o', btn.dataset.tool === 'crosshair' ? 0 : i >= 0 ? 1 + i : 10);
+        });
+        document.getElementById('btnAllTools').style.setProperty('--o', 5);
+      }
+      if (COMPACT_RAIL) {
+        document.body.classList.add('compact-rail');
+        document.getElementById('btnAllTools').hidden = false;
+        applyRecentTools();
+      }
+      const toolsMenu = document.getElementById('toolsMenu');
+      const allToolsBtn = document.getElementById('btnAllTools');
+      function closeToolsMenu() { toolsMenu.hidden = true; allToolsBtn.setAttribute('aria-expanded', 'false'); }
+      function openToolsMenu() {
+        const label = el => el.title.replace(/\s*\(.*\)\s*$/, '');
+        const tools = [...document.querySelectorAll('#toolColumn .tool-btn')].filter(b => b.dataset.tool !== 'crosshair');
+        const hide = document.getElementById('btnToggleDrawings'), del = document.getElementById('btnDeleteDrawing');
+        toolsMenu.innerHTML = tools.map(b => `<button type="button" role="menuitem" data-menu-tool="${b.dataset.tool}" class="${b.dataset.tool === state.activeTool ? 'active' : ''}">${b.querySelector('svg').outerHTML}<span>${label(b)}</span></button>`).join('') +
+          `<hr><button type="button" role="menuitem" data-menu-act="hide">${hide.querySelector('svg').outerHTML}<span>${state.hideDrawings ? '드로잉 보이기' : '드로잉 숨기기'}</span></button>` +
+          `<button type="button" role="menuitem" data-menu-act="delete">${del.querySelector('svg').outerHTML}<span>${state.selectedDrawingId ? '선택한 드로잉 삭제' : '드로잉 전체 삭제'}</span></button>`;
+        toolsMenu.querySelectorAll('[data-menu-tool]').forEach(btn => { btn.onclick = () => { closeToolsMenu(); setActiveTool(btn.dataset.menuTool); }; });
+        toolsMenu.querySelector('[data-menu-act="hide"]').onclick = () => { closeToolsMenu(); hide.click(); };
+        toolsMenu.querySelector('[data-menu-act="delete"]').onclick = () => { closeToolsMenu(); del.click(); };
+        toolsMenu.hidden = false;
+        allToolsBtn.setAttribute('aria-expanded', 'true');
+        const r = allToolsBtn.getBoundingClientRect();
+        toolsMenu.style.left = (r.right + 6) + 'px';
+        toolsMenu.style.top = Math.max(8, Math.min(innerHeight - toolsMenu.offsetHeight - 8, r.top - 8)) + 'px';
+      }
+      allToolsBtn.onclick = () => (toolsMenu.hidden ? openToolsMenu() : closeToolsMenu());
+      for (const type of ['mousedown', 'touchstart']) {
+        document.addEventListener(type, e => { if (!toolsMenu.hidden && !e.target.closest('#toolsMenu, #btnAllTools')) closeToolsMenu(); }, { capture: true, passive: true });
+      }
+
       function setActiveTool(tool) {
         if (state.friendView && tool !== 'crosshair') {
           showToast('친구 차트는 보기 전용입니다.');
@@ -5139,6 +5229,11 @@
         }
         state.activeTool = tool;
         state.draftDrawing = null;
+        if (COMPACT_RAIL && tool !== 'crosshair') {
+          recentTools = [tool, ...recentTools.filter(t => t !== tool)].slice(0, 3);
+          safeStorage.set('cj_recent_tools', JSON.stringify(recentTools));
+          applyRecentTools();
+        }
         document.body.classList.toggle('drawing-tool', tool !== 'crosshair');
         if (tool !== 'crosshair' && state.selectedDrawingId) { state.selectedDrawingId = null; updateDrawingStyleBar(); }
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
