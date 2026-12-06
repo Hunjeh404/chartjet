@@ -2076,6 +2076,9 @@
         state.timeframe = tf;
         state.friendView = friend || null;
         if (!friend) safeStorage.set('cj_last_view', JSON.stringify({ symbol, tf }));
+        // 주소에 종목을 담아 둠 (?s=AAPL): 이 주소를 공유하면 받은 사람도 같은 종목으로 열림
+        const pageUrl = new URL(location.href);
+        if (pageUrl.searchParams.get('s') !== symbol) { pageUrl.searchParams.set('s', symbol); history.replaceState(history.state, '', pageUrl); }
         if (friend) setActiveTool('crosshair');
         const meta = getSymbolMeta(symbol);
 
@@ -5797,7 +5800,8 @@
       ===================================================================== */
       applyTheme(state.theme);
       const lastView = loadJson('cj_last_view', {});
-      loadSymbolData(typeof lastView.symbol === 'string' && lastView.symbol ? lastView.symbol : 'BTCUSDT',
+      const linkedSymbol = (new URLSearchParams(location.search).get('s') || '').trim().toUpperCase();
+      loadSymbolData(linkedSymbol || (typeof lastView.symbol === 'string' && lastView.symbol ? lastView.symbol : 'BTCUSDT'),
         TF_MS[lastView.tf] ? lastView.tf : '1H');
 
       const gate = document.getElementById('authGate');
