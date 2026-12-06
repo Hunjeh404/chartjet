@@ -2585,16 +2585,14 @@
         });
       }
 
-      // 곡선: points = [시작, 끝, 통과점]. 화면 픽셀 좌표의 2차 베지어 B(t) = (1-t)²A + 2t(1-t)C + t²B
-      // 손잡이 = 통과점. t = 시간 비율 (x_t - x_0)/(x_1 - x_0) 으로 두고 C = (P_t - (1-t)²A - t²B) / (2t(1-t))
+      // 곡선: points = [시작, 끝, 가운데점]. 화면 픽셀 좌표의 2차 베지어 B(t) = (1-t)²A + 2t(1-t)C + t²B
+      // 가운데점 = B(0.5): 이 점의 접선은 늘 시작-끝 선과 평행. C = 2M - (A+B)/2
       const bezierAt = (a, c, b, t) => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; };
       function curveScreenPoints(d, pane, range) {
         const [a, b] = d.points.map(p => [indexToX(p.index), priceToY(p.price, pane, range)]);
         const m = d.points[2] ? [indexToX(d.points[2].index), priceToY(d.points[2].price, pane, range)] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const t = a[0] === b[0] ? 0.5 : Math.max(0.05, Math.min(0.95, (m[0] - a[0]) / (b[0] - a[0]))); // 양끝 밖이면 안쪽 t로 (그래도 통과점은 지남)
-        const k = 2 * t * (1 - t);
-        const c = [(m[0] - (1 - t) ** 2 * a[0] - t * t * b[0]) / k, (m[1] - (1 - t) ** 2 * a[1] - t * t * b[1]) / k];
-        return { a, b, c, t, mid: m };
+        const c = [2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2];
+        return { a, b, c, t: 0.5, mid: m };
       }
       // 그릴 경로: 본선 + 좌우 연장(같은 포물선을 화면 밖까지)
       function curvePath(d, pane, range, chartW) {
