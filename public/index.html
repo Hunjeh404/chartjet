@@ -778,6 +778,10 @@
     .symbol-search-exchange { font-size: 10px; color: var(--text-secondary); }
     .symbol-search-star { width: 28px; height: 28px; font-size: 17px; flex-shrink: 0; }
     .symbol-search-star.starred { color: var(--accent); }
+    #drawingColorControl { display: flex; align-items: center; gap: 4px; margin-left: 6px; cursor: pointer; }
+    #drawingColor { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border-color); border-radius: 4px; background: none; cursor: pointer; }
+    #drawingColor::-webkit-color-swatch-wrapper { padding: 2px; }
+    #drawingColor::-webkit-color-swatch { border: none; border-radius: 2px; }
     .legend-friend { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--bg-active); color: var(--accent); font-weight: 600; white-space: nowrap; }
     .friend-section { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .friend-section h3 { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
@@ -1061,6 +1065,7 @@
         <input id="drawingTransparency" type="range" min="0" max="100" step="1" value="0">
         <output id="drawingTransparencyValue" for="drawingTransparency">0%</output>
       </div>
+      <label id="drawingColorControl" title="선 색">색<input id="drawingColor" type="color" aria-label="선 색"></label>
       <div id="drawingLineStyles" role="group" aria-label="선 종류">
         <button type="button" data-line-style="solid" class="tv-btn" aria-label="실선" title="실선" aria-pressed="true"><span></span></button>
         <button type="button" data-line-style="dashed" class="tv-btn" aria-label="파선" title="파선" aria-pressed="false"><span></span></button>
@@ -2299,7 +2304,7 @@
         for (const d of state.drawings) for (const p of d.points || []) if (Number.isFinite(p.time)) p.index = NaN;
       }
 
-      const DRAWING_STYLE_KEYS = ['lineStyle', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
+      const DRAWING_STYLE_KEYS = ['color', 'lineStyle', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
       const drawingStyles = loadJson('cj_drawing_styles', {});
       // 고른 작도의 모양을 그 도구의 마지막 설정으로 기억
       function rememberDrawingStyle() {
@@ -3271,7 +3276,7 @@
       function drawSingleDrawing(d, pane, range, isSelected, isHovered) {
         const theme = C();
         const chartW = getChartWidth();
-        const strokeColor = theme.retracementStrong;
+        const strokeColor = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : theme.retracementStrong;
         ctx.save();
         ctx.strokeStyle = strokeColor;
         ctx.fillStyle = strokeColor;
@@ -4552,6 +4557,15 @@
       };
       transparencyInput.onchange = saveDrawings;
 
+      const drawingColorInput = document.getElementById('drawingColor');
+      drawingColorInput.oninput = () => {
+        const d = state.drawings.find(x => x.id === state.selectedDrawingId);
+        if (!d) return;
+        d.color = drawingColorInput.value;
+        scheduleRender();
+      };
+      drawingColorInput.onchange = saveDrawings;
+
       function updateDrawingStyleBar() {
         const bar = drawingStyleBar;
         const d = state.drawings.find(x => x.id === state.selectedDrawingId);
@@ -4573,6 +4587,7 @@
         });
 
         updateDrawingTransparency(d);
+        drawingColorInput.value = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : C().retracementStrong;
         document.getElementById('extendGroup').classList.toggle('hidden', !canExtend);
         document.getElementById('btnStyleFill').classList.toggle('hidden', !canFill);
         document.getElementById('fibExtraLevelsGroup').classList.toggle('hidden', !isFibCh);
