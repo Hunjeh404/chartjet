@@ -900,13 +900,11 @@
         </div>
         <div id="searchCatPills" class="flex items-center gap-1 flex-wrap" role="group" aria-label="시장 선택">
           <button type="button" data-cat="ALL" class="cat-pill tv-btn active px-2 py-1 text-[11px]" aria-pressed="true">전체</button>
-          <button type="button" data-cat="SPOT" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">바이낸스 현물</button>
-          <button type="button" data-cat="FUTURES" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">바이낸스 선물</button>
-          <button type="button" data-cat="UPBIT" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">업비트</button>
-          <button type="button" data-cat="KOSPI" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">코스피</button>
-          <button type="button" data-cat="KOSDAQ" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">코스닥</button>
-          <button type="button" data-cat="US" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">미국주식</button>
-          <button type="button" data-cat="CME" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">CME 선물</button>
+          <button type="button" data-cat="INDEX" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">지수</button>
+          <button type="button" data-cat="US" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">미국</button>
+          <button type="button" data-cat="KR" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">한국</button>
+          <button type="button" data-cat="COIN" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">코인</button>
+          <button type="button" data-cat="CME" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">선물</button>
           <button type="button" data-cat="FRIEND" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">친구</button>
         </div>
         <p id="searchStatus" class="cj-text-muted text-[10px]" role="status" hidden></p>
@@ -1242,9 +1240,13 @@
         '1m': '1m', '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h', '1D': '1d', '1W': '1w', '1M': '1M', '1Y': '1M'
       };
 
+      // 검색 카테고리 → 시장
+      const CAT_GROUPS = {
+        INDEX: ['INDEX'], US: ['US'], KR: ['KOSPI', 'KOSDAQ'], COIN: ['SPOT', 'FUTURES', 'UPBIT'], CME: ['CME'], FRIEND: ['FRIEND']
+      };
       const MARKET_LABELS = {
         SPOT: '바이낸스 현물', FUTURES: '바이낸스 선물', UPBIT: '업비트',
-        KOSPI: '코스피', KOSDAQ: '코스닥', US: '미국', CME: 'CME 그룹'
+        KOSPI: '코스피', KOSDAQ: '코스닥', US: '미국', CME: 'CME 그룹', INDEX: '지수'
       };
       const KRX_LISTINGS = 'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/master/data/listing/krx/';
       const US_LISTINGS = [
@@ -1354,7 +1356,21 @@
       const equitySnapshot = JSON.parse(document.getElementById('equitySnapshot').textContent);
       addEquityRows(equitySnapshot.KR, 'KR');
       addEquityRows(equitySnapshot.US, 'US');
-      addInstrument({ symbol: 'KOSPI200', name: '코스피 200 지수', cat: 'KOSPI', exchange: 'KRX', decimals: 2 });
+      // 지수: relay = 야후 기호, delay = 지연(분)
+      for (const [symbol, name, exchange, relay, delay, aliases] of [
+        ['IDX:KOSPI', '코스피', 'KRX', '^KS11', 20, ['KOSPI', '코스피지수']],
+        ['IDX:KOSDAQ', '코스닥', 'KRX', '^KQ11', 20, ['KOSDAQ', '코스닥지수']],
+        ['KOSPI200', '코스피 200', 'KRX', '^KS200', 20, ['KOSPI200', '코스피200']],
+        ['IDX:IXIC', 'NASDAQ Composite', 'NASDAQ', '^IXIC', 0, ['IXIC', '나스닥', '나스닥종합']],
+        ['IDX:NDX', 'NASDAQ 100', 'NASDAQ', '^NDX', 0, ['NDX', '나스닥100']],
+        ['IDX:SPX', 'S&P 500', 'S&P DJI', '^GSPC', 0, ['SPX', 'GSPC', '에스앤피500', 'S&P500']],
+        ['IDX:DJI', 'Dow Jones Industrial Average', 'S&P DJI', '^DJI', 0, ['DJI', 'DOW', '다우', '다우존스']],
+        ['IDX:RUT', 'Russell 2000', 'FTSE Russell', '^RUT', 0, ['RUT', '러셀', '러셀2000']],
+        ['IDX:SOX', 'PHLX Semiconductor', 'NASDAQ', '^SOX', 0, ['SOX', '필라델피아반도체', '반도체지수']],
+        ['IDX:VIX', 'CBOE Volatility Index', 'Cboe', '^VIX', 15, ['VIX', '변동성지수', '공포지수']]
+      ]) {
+        addInstrument({ symbol, ticker: symbol.replace('IDX:', ''), name, cat: 'INDEX', exchange, relay, delay, aliases, decimals: 2 });
+      }
 
       const CME_PRODUCTS = [
         ['CME', 'ES', 'E-mini S&P 500', 'S&P500,에스앤피500', 'CME_MINI'],
@@ -1781,8 +1797,8 @@
 
       // 주식·CME 종목의 중계용 기호 (야후 기준). 없으면 중계 대상이 아님
       function relaySymbol(meta) {
+        if (meta.relay) return meta.relay;
         if (meta.cat === 'KOSPI' || meta.cat === 'KOSDAQ') {
-          if (meta.symbol === 'KOSPI200') return '^KS200';
           return /^\d[0-9A-Z]{5}$/.test(meta.symbol) ? meta.symbol + (meta.cat === 'KOSDAQ' ? '.KQ' : '.KS') : '';
         }
         if (meta.cat === 'US') return meta.symbol.replace('.', '-').replace('$', '-P');
@@ -1821,7 +1837,7 @@
       // 야후가 밝힌 거래소별 지연: 한국 20분, CME 그룹 10분, 미국 주식 실시간
       function delayLabel(meta) {
         if (!relaySymbol(meta)) return 'LIVE';
-        const minutes = { KOSPI: 20, KOSDAQ: 20, CME: 10 }[meta.cat] || 0;
+        const minutes = meta.delay ?? ({ KOSPI: 20, KOSDAQ: 20, CME: 10 }[meta.cat] || 0);
         return minutes ? '-' + minutes + 'm' : 'LIVE';
       }
 
@@ -3548,7 +3564,7 @@
         };
         return {
           key: searchKey(Object.hasOwn(venues, prefix) ? raw.slice(separator + 1) : raw),
-          markets: prefix && Object.hasOwn(venues, prefix) ? venues[prefix] : (state.searchCat === 'ALL' ? null : [state.searchCat]),
+          markets: prefix && Object.hasOwn(venues, prefix) ? venues[prefix] : (CAT_GROUPS[state.searchCat] || null),
           exchanges: Object.hasOwn(exchanges, prefix) ? exchanges[prefix] : null,
           cho: /[ㄱ-ㅎ]/.test(value) ? choseongKey(separator < 0 || !Object.hasOwn(venues, prefix) ? value : value.slice(value.indexOf(':') + 1)) : ''
         };

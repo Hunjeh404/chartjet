@@ -37,9 +37,13 @@ async function account(req: Request) {
   return value;
 }
 
+// 야후 일봉이 비어 있는 종목: 시간봉(최대 2년)을 현지 날짜로 묶어 일·주·월·연봉을 만든다
+const FROM_HOURLY = new Set(['^KS200']);
+
 const candleCache = new Map<string, { at: number; data: number[][] }>();
 async function candles(symbol: string, tf: string, refresh: boolean) {
-  const [interval, full, short] = TF[tf];
+  const fromHourly = FROM_HOURLY.has(symbol) && ['1D', '1W', '1M', '1Y'].includes(tf);
+  const [interval, full, short] = fromHourly ? ['60m', '2y', tf === '1D' ? '5d' : tf === '1W' ? '1mo' : '2y'] : TF[tf];
   const key = symbol + '|' + tf + '|' + refresh;
   const hit = candleCache.get(key);
   if (hit && Date.now() - hit.at < 15000) return hit.data;
@@ -64,7 +68,22 @@ async function candles(symbol: string, tf: string, refresh: boolean) {
     }
     rows = [...groups.values()];
   }
-  if (tf === '1Y') {
+  if (fromHourly) {
+    const offset = (result.meta?.gmtoffset ?? 0) * 1000, DAY = 86400000;
+    const keyOf = (t: number) => {
+      const d = new Date(t + offset);
+      return tf === '1D' ? Math.floor((t + offset) / DAY)
+        : tf === '1W' ? Math.floor((t + offset - 4 * DAY) / (7 * DAY))  // 월요일 시작
+        : tf === '1M' ? d.getUTCFullYear() * 12 + d.getUTCMonth() : d.getUTCFullYear();
+    };
+    const groups = new Map<number, number[]>();
+    for (const r of rows) {
+      const k = keyOf(r[0]), g = groups.get(k);
+      if (!g) groups.set(k, [...r]);
+      else { g[2] = Math.max(g[2], r[2]); g[3] = Math.min(g[3], r[3]); g[4] = r[4]; g[5] += r[5]; }
+    }
+    rows = [...groups.values()];
+  } else if (tf === '1Y') {
     // 거래소 현지 시각 기준 연도로 묶음 (예: 한국 1월 1일 0시 = UTC 전년 12월 31일)
     const offset = (result.meta?.gmtoffset ?? 0) * 1000;
     const years = new Map<number, number[]>();
