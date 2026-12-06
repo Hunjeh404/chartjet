@@ -848,7 +848,10 @@
     .friend-search-head { padding: 10px 12px 4px; font-size: 11px; font-weight: 700; color: var(--text-secondary); border-top: 1px solid var(--border-color); }
     .friend-empty { font-size: 11px; color: var(--text-secondary); }
     .symbol-search-more { width: 100%; padding: 8px; font-size: 11px; }
-  </style>
+    #searchInput { padding-right: 28px; }
+    #btnSearchClear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; }
+    #searchInput:placeholder-shown + #btnSearchClear { display: none; }
+</style>
 </head>
 <body>
 
@@ -964,6 +967,7 @@
       <div class="p-3 border-b cj-border space-y-2.5 shrink-0">
         <div class="relative">
           <input id="searchInput" type="text" placeholder="종목명·티커 검색" aria-label="종목명 또는 티커 검색" autocomplete="off" autocapitalize="characters" spellcheck="false" class="cj-input w-full pl-8 pr-3 py-2 text-xs" />
+          <button id="btnSearchClear" type="button" title="지우기" aria-label="검색어 지우기" class="cj-text-muted"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
           <svg class="w-3.5 h-3.5 cj-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         </div>
         <div id="searchCatPills" class="flex items-center gap-1 flex-wrap" role="group" aria-label="시장 선택">
@@ -3155,25 +3159,36 @@
             image.src && !image.naturalWidth ? image.decode?.().catch(() => {}) : undefined
           ));
           const legend = captureLegend();
-          const { width, height } = state.layout;
+          // 화면 가로폭·봉 개수는 그대로, 높이만 바꿔 16:9(가로로 긴 화면) 또는 9:16(세로로 긴 화면)으로
+          const { width, height: screenH } = state.layout;
+          const height = width * (width >= screenH ? 9 / 16 : 16 / 9);
+          const subHeights = state.indicators.map(i => i.height);
           const screenshot = document.createElement('canvas');
           const scale = Math.min(Math.max(2, window.devicePixelRatio || 1), 4096 / Math.max(width, height));
-          screenshot.width = Math.round(width * scale);
-          screenshot.height = Math.round(height * scale);
+          screenshot.width = Math.round(width * scale / 144) * 144; // 16·9의 배수로 맞춰 정확한 16:9 / 9:16 픽셀
+          screenshot.height = Math.round(screenshot.width * height / width);
           const exportCtx = screenshot.getContext('2d', { alpha: false });
           exportCtx.setTransform(screenshot.width / width, 0, 0, screenshot.height / height, 0, 0);
           const screenCtx = ctx;
           try {
             ctx = exportCtx;
+            state.layout.height = height;
+            computePanes();
             paintChart(false);
             paintExportLogo(exportCtx);
           } finally {
             ctx = screenCtx;
+            state.layout.height = screenH;
+            state.indicators.forEach((ind, i) => { ind.height = subHeights[i]; });
+            computePanes();
           }
 
           const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
           const filename = `cHartJet-${state.symbol}-${state.timeframe}-${timestamp}.png`;
-          for (const region of legend) await paintCapturedLegend(exportCtx, region, scale);
+          for (const region of legend) {
+            if (region && region.y > screenH / 2) region.y += height - screenH; // 아래쪽(봉 주기 표시)은 새 높이의 바닥에 맞춤
+            await paintCapturedLegend(exportCtx, region, scale);
+          }
           const blob = await new Promise(resolve => screenshot.toBlob(resolve, 'image/png'));
           if (!blob) throw new Error('PNG encoding failed');
           const url = URL.createObjectURL(blob);
@@ -5389,6 +5404,12 @@
       document.getElementById('btnLegendSymbol').onclick = () => openDrawer('search');
       document.getElementById('btnGoToSearch').onclick = () => openDrawer('search');
       document.getElementById('searchInput').oninput = refreshSearch;
+      document.getElementById('btnSearchClear').onclick = () => {
+        const input = document.getElementById('searchInput');
+        input.value = '';
+        refreshSearch();
+        input.focus();
+      };
       document.getElementById('btnImportCmeReference').onclick = () => cmeFiles.click();
       retryPrice.onclick = () => loadSymbolData(state.symbol, state.timeframe);
       document.querySelectorAll('.cat-pill').forEach(btn => {
