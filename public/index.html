@@ -2161,6 +2161,14 @@
         return includeYear ? `${d.getFullYear()}-${mm}-${dd} ${hh}:${mi}` : `${mm}/${dd} ${hh}:${mi}`;
       }
 
+      // 캔들 몸통 폭. 축소할수록 3단계로 좁아져 캔들끼리 붙지 않고 간격이 벌어짐 (화면 픽셀에 맞춤)
+      function candleBodyWidth() {
+        const s = state.barSpacing;
+        const ratio = s >= 6 ? 0.72 : s >= 3.5 ? 0.5 : 0.3;
+        const dpr = window.devicePixelRatio || 1;
+        return Math.max(1, Math.round(s * ratio * dpr) / dpr);
+      }
+
       function getMaRenderColor(ma) {
         if (state.theme === 'dark' && !ma.customColor && ma.color.toUpperCase() === '#5A5F78') {
           return '#959BB2';
@@ -2890,7 +2898,7 @@
             if (state.candles[i] && state.candles[i].volume > maxVol) maxVol = state.candles[i].volume;
           }
           const volH = pane.height * 0.16;
-          const barW = Math.max(1, Math.floor(state.barSpacing * 0.7));
+          const barW = candleBodyWidth();
           for (let i = startIdx; i <= endIdx; i++) {
             const c = state.candles[i];
             if (!c) continue;
@@ -2910,7 +2918,8 @@
 
         // OHLC candles
         if (state.showCandles) {
-          const bodyW = Math.max(1, Math.floor(state.barSpacing * 0.72));
+          const bodyW = candleBodyWidth();
+          const dpr = window.devicePixelRatio || 1;
           for (let i = startIdx; i <= endIdx; i++) {
             const c = state.candles[i];
             if (!c) continue;
@@ -2931,12 +2940,12 @@
             const h = Math.max(1, Math.abs(yC - yO));
             if (cs.showBody) {
               ctx.fillStyle = isUp ? cs.bodyUp : cs.bodyDown;
-              ctx.fillRect(x - bodyW / 2, topY, bodyW, h);
+              ctx.fillRect(Math.round((x + 0.5 - bodyW / 2) * dpr) / dpr, topY, bodyW, h);
             }
             if (cs.showBorder) {
               ctx.strokeStyle = isUp ? cs.borderUp : cs.borderDown;
               ctx.lineWidth = 1;
-              ctx.strokeRect(x - bodyW / 2 + 0.5, topY + 0.5, Math.max(1, bodyW - 1), h);
+              ctx.strokeRect(Math.round((x + 0.5 - bodyW / 2) * dpr) / dpr + 0.5, topY + 0.5, Math.max(1, bodyW - 1), h);
             }
           }
         }
