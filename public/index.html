@@ -3677,7 +3677,7 @@
       }
       function friendName(uid) {
         const f = friendData?.friends.find(x => x.uid === uid);
-        return f ? f.nickname || f.email.split('@')[0] : '친구';
+        return f ? f.nickname || '닉네임 없음' : '친구';
       }
       function parseFriendEntry(entry) {
         const m = /^friend:([0-9a-f-]{36}):(.+)$/.exec(entry);
@@ -3732,17 +3732,17 @@
           const rel = { friend: '<small>친구</small>', outgoing: '<small>요청함</small>' };
           parts.push(`<div class="friend-section"><h3>회원 검색</h3>${
             memberResults === null ? '<p class="friend-empty">검색 중입니다.</p>'
-            : memberResults.map(m => row(m.label, '', rel[m.relation] || (m.relation === 'incoming' ? btn('data-faccept', m.uid, '수락') : btn('data-freq', m.uid, '친구 요청')))).join('')
-              || '<p class="friend-empty">이메일은 전체를, 닉네임은 일부를 입력하세요.</p>'}</div>`);
+            : memberResults.map(m => row(m.label || '닉네임 없음', '', rel[m.relation] || (m.relation === 'incoming' ? btn('data-faccept', m.uid, '수락') : btn('data-freq', m.uid, '친구 요청')))).join('')
+              || '<p class="friend-empty">닉네임이나 이메일을 정확히 입력하세요.</p>'}</div>`);
         }
         if (friendData.incoming.length) parts.push(`<div class="friend-section"><h3>받은 요청</h3>${
-          friendData.incoming.map(m => row(m.label, '', btn('data-faccept', m.uid, '수락') + btn('data-fdecline', m.uid, '거절'))).join('')}</div>`);
+          friendData.incoming.map(m => row(m.label || '닉네임 없음', '', btn('data-faccept', m.uid, '수락') + btn('data-fdecline', m.uid, '거절'))).join('')}</div>`);
         if (friendData.outgoing.length) parts.push(`<div class="friend-section"><h3>보낸 요청</h3>${
-          friendData.outgoing.map(m => row(m.label, '', btn('data-fcancel', m.uid, '취소'))).join('')}</div>`);
+          friendData.outgoing.map(m => row(m.label || '닉네임 없음', '', btn('data-fcancel', m.uid, '취소'))).join('')}</div>`);
         parts.push(`<div class="friend-section"><h3>친구 종목</h3>${friendData.friends.map(f => {
-          const name = f.nickname || f.email.split('@')[0];
+          const name = f.nickname || '닉네임 없음';
           const charts = f.charts.map(c => ({ ...c, meta: getSymbolMeta(c.symbol) })).filter(c => friendChartMatch(c.meta, q));
-          return `<div class="friend-row" style="margin-top:4px"><b class="grow">${t(name)} <small>${t(f.email)}</small></b>${btn('data-fremove', f.uid, '친구 삭제')}</div>
+          return `<div class="friend-row" style="margin-top:4px"><b class="grow">${t(name)}</b>${btn('data-fremove', f.uid, '친구 삭제')}</div>
             ${charts.map(c => {
               const entry = 'friend:' + f.uid + ':' + c.symbol;
               const starred = state.watchlist.includes(entry);
