@@ -1,6 +1,5 @@
 // cHartJet 시세 중계: 허용 계정(chartjet_allowed 표)만 주식·CME 지연 캔들을 받는다.
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
-const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 
 const CORS = {
@@ -27,9 +26,11 @@ async function account(req: Request) {
   if (!user.ok) return null;
   const email = String((await user.json()).email || '').toLowerCase();
   if (!email) return null;
-  const rows = await fetch(SB_URL + '/rest/v1/chartjet_allowed?select=email&email=eq.' + encodeURIComponent(email),
-    { headers: { Authorization: 'Bearer ' + SERVICE_KEY, apikey: SERVICE_KEY } });
-  const allowed = rows.ok && (await rows.json()).length > 0;
+  // 허용 여부는 데이터베이스 함수가 로그인 토큰의 이메일로 확인
+  const check = await fetch(SB_URL + '/rest/v1/rpc/chartjet_is_allowed', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, apikey: ANON_KEY, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  const allowed = check.ok && (await check.json()) === true;
   const value = { email, allowed, until: Date.now() + 60000 };
   allowCache.set(token, value);
   return value;
