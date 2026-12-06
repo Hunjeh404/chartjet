@@ -4764,7 +4764,10 @@
       };
 
       // Drawing Tools & Style Bar
-      document.querySelectorAll('.tool-btn').forEach(btn => { btn.onclick = () => setActiveTool(btn.dataset.tool); });
+      // 같은 도구를 한 번 더 누르면 취소 (십자선으로)
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.onclick = () => setActiveTool(state.activeTool === btn.dataset.tool ? 'crosshair' : btn.dataset.tool);
+      });
       document.getElementById('btnMagnet').onclick = (e) => {
         state.magnetMode = !state.magnetMode;
         e.currentTarget.classList.toggle('active', state.magnetMode);
