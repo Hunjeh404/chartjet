@@ -514,7 +514,11 @@
     }
     #authGate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg-canvas); }
     #authGate[hidden] { display: none; }
-    #btnHomeShortcut[hidden] { display: none; }
+    #btnHomeShortcut[hidden], #btnAdmin[hidden] { display: none; }
+    .admin-row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 12px; }
+    .admin-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
+    .admin-row button { height: 24px; padding: 0 8px; font-size: 11px; color: var(--up); }
+    .admin-row button:disabled { color: var(--text-secondary); opacity: 0.6; }
     #authGate .auth-card { display: grid; gap: 12px; justify-items: center; padding: 28px 32px; text-align: center; }
     #authGate h1 { margin: 0; font-size: 24px; font-weight: 800; color: var(--text-strong); }
     #authGate p { margin: 0; font-size: 13px; color: var(--text-secondary); }
@@ -939,6 +943,9 @@
         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
       </svg>
     </button>
+    <button id="btnAdmin" type="button" data-drawer="admin" class="rail-btn drawer-btn" title="권한 관리" aria-label="권한 관리" hidden>
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg>
+    </button>
   </aside>
 
   <!-- ==================== 2. TOGGLEABLE LEFT DRAWER (300px) ==================== -->
@@ -1065,6 +1072,16 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- 권한 관리 (관리자 전용) -->
+    <div id="drawerAdmin" class="hidden flex-1 flex-col min-h-0">
+      <form id="adminAddForm" class="p-3 border-b cj-border flex gap-2 shrink-0">
+        <input id="adminEmail" type="email" class="cj-input flex-1 min-w-0 px-2 py-1.5 text-xs" placeholder="추가할 구글 이메일" autocomplete="off" spellcheck="false" aria-label="추가할 이메일" />
+        <button type="submit" class="tv-btn px-3 text-xs font-semibold text-[var(--accent)]">추가</button>
+      </form>
+      <div class="px-3 py-1.5 border-b cj-border text-[10px] cj-text-muted shrink-0" id="adminCount"></div>
+      <div id="adminList" class="flex-1 overflow-y-auto divide-y divide-[var(--border-color)]"></div>
     </div>
   </aside>
 
@@ -3641,7 +3658,7 @@
         drawer.classList.remove('hidden');
         drawer.classList.add('flex');
 
-        const titles = { search: '종목검색', watchlist: '관심종목 목록', settings: '보조지표 설정' };
+        const titles = { search: '종목검색', watchlist: '관심종목 목록', settings: '보조지표 설정', admin: '권한 관리' };
         document.getElementById('drawerTitle').textContent = titles[tab] || '';
 
         document.querySelectorAll('.drawer-btn').forEach(b => b.classList.toggle('active', b.dataset.drawer === tab));
@@ -3651,6 +3668,9 @@
         document.getElementById('drawerWatchlist').classList.toggle('flex', tab === 'watchlist');
         document.getElementById('drawerSettings').classList.toggle('hidden', tab !== 'settings');
         document.getElementById('drawerSettings').classList.toggle('flex', tab === 'settings');
+        document.getElementById('drawerAdmin').classList.toggle('hidden', tab !== 'admin');
+        document.getElementById('drawerAdmin').classList.toggle('flex', tab === 'admin');
+        if (tab === 'admin') adminCall('list').catch(() => {});
 
         if (tab === 'search') {
           refreshSearch();
@@ -3673,6 +3693,37 @@
         document.querySelectorAll('.drawer-btn').forEach(b => b.classList.remove('active'));
         requestAnimationFrame(scheduleRender);
       }
+
+      // 권한(허용 이메일) 관리: 서버가 관리자 계정인지 확인하고, 아니면 버튼을 숨긴 채로 둠
+      const ADMIN_ERRORS = { bad_email: '이메일 형식이 아닙니다.', self: '본인 계정은 삭제할 수 없습니다.', forbidden: '권한이 없습니다.' };
+      async function adminCall(action, email) {
+        const { data, error } = await sb.rpc('chartjet_admin', { p_action: action, p_email: email ?? null });
+        if (error) throw error;
+        renderAdmin(data);
+        return data;
+      }
+      function renderAdmin(emails) {
+        const me = (friendData?.me?.email || '').toLowerCase();
+        document.getElementById('adminCount').textContent = `허용된 계정 ${emails.length}개`;
+        document.getElementById('adminList').innerHTML = emails.map(e => `<div class="admin-row"><span>${escapeMarketText(e)}</span>` +
+          `<button type="button" class="tv-btn" data-admin-del="${escapeMarketText(e)}"${e === me ? ' disabled title="본인 계정"' : ''}>삭제</button></div>`).join('');
+        document.querySelectorAll('[data-admin-del]').forEach(b => {
+          b.onclick = () => {
+            const email = b.dataset.adminDel;
+            if (!confirm(`${email} 권한을 삭제할까요?`)) return;
+            adminCall('remove', email).then(() => showToast('삭제했습니다.'))
+              .catch(error => showToast(ADMIN_ERRORS[error.message] || '삭제하지 못했습니다.'));
+          };
+        });
+      }
+      document.getElementById('adminAddForm').onsubmit = e => {
+        e.preventDefault();
+        const input = document.getElementById('adminEmail');
+        const email = input.value.trim().toLowerCase();
+        if (!email) return;
+        adminCall('add', email).then(() => { input.value = ''; showToast(email + ' 추가했습니다.'); })
+          .catch(error => showToast(ADMIN_ERRORS[error.message] || '추가하지 못했습니다.'));
+      };
 
       function escapeMarketText(value) {
         return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -5654,6 +5705,7 @@
           gate.hidden = true;
           friendsLive = true;
           loadFriends().catch(() => {});
+          adminCall('list').then(() => { document.getElementById('btnAdmin').hidden = false; }).catch(() => {});
           if (relaySymbol(getSymbolMeta(state.symbol))) loadSymbolData(state.symbol, state.timeframe);
         } catch (error) {
           if (error.status === 403) {
