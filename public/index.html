@@ -2689,6 +2689,25 @@
         ctx.stroke();
       }
 
+      // 오른쪽 가격 축: 비트코인 가격(00,000.00)이 딱 들어가는 너비가 기본.
+      // 더 긴 가격은 글꼴을 8px까지 줄이고, 그래도 넘치면 그만큼 너비를 늘림
+      const AXIS_PAD = 9;
+      let axisFont = 10;
+      function fitPriceAxis(target = ctx) {
+        target.font = '600 10px Pretendard, sans-serif';
+        const base = Math.ceil(target.measureText('00,000.00').width) + AXIS_PAD;
+        const range = getMainPriceRange();
+        const last = state.candles[state.candles.length - 1];
+        const widest = Math.max(...[range.max, range.min, last?.close].map(v => target.measureText(formatPrice(v)).width));
+        const fit = widest <= base - AXIS_PAD ? 10 : 10 * (base - AXIS_PAD) / widest;
+        axisFont = Math.max(8, Math.floor(fit * 10) / 10);
+        const width = axisFont > 8 ? base : Math.ceil(widest * 0.8) + AXIS_PAD;
+        if (width !== state.layout.rightAxisWidth) {
+          state.layout.rightAxisWidth = width;
+          containerEl.style.setProperty('--price-axis-width', width + 'px');
+        }
+      }
+
       function renderChart() {
         resizeCanvas();
         computePanes();
@@ -2696,6 +2715,7 @@
           ctx.clearRect(0, 0, state.layout.width, state.layout.height);
           return;
         }
+        fitPriceAxis();
         updateFloatingLegends();
         paintChart(true);
         drawLoupe();
@@ -3227,7 +3247,7 @@
         ctx.restore();
 
         // Right Y-Axis Price Labels
-        ctx.font = '10px Pretendard, sans-serif';
+        ctx.font = axisFont + 'px Pretendard, sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = theme.muted;
@@ -3250,9 +3270,9 @@
             ctx.fillStyle = tagColor;
             ctx.fillRect(chartW + 1, lastY - 10, state.layout.rightAxisWidth - 2, 29);
             ctx.fillStyle = theme.priceTagText;
-            ctx.font = '600 10px Pretendard, sans-serif';
+            ctx.font = '600 ' + axisFont + 'px Pretendard, sans-serif';
             ctx.fillText(formatPrice(last.close), chartW + 5, lastY - 1);
-            ctx.font = '9px Pretendard, sans-serif';
+            ctx.font = Math.min(9, axisFont) + 'px Pretendard, sans-serif';
             ctx.fillText(stepMs > TF_MS['1W'] ? `${Math.ceil(remSec / 86400)}일` : `${mins}:${secs}`, chartW + 5, lastY + 11);
           }
         }
@@ -3298,7 +3318,7 @@
           ctx.strokeStyle = rsiColor; ctx.lineWidth = 1.6; ctx.stroke();
           ctx.restore();
           ctx.font = '9px Pretendard, sans-serif'; ctx.fillStyle = theme.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText('70', chartW + 6, y70); ctx.fillText('30', chartW + 6, y30);
+          ctx.fillText('70', chartW + 6, y70, state.layout.rightAxisWidth - 8); ctx.fillText('30', chartW + 6, y30, state.layout.rightAxisWidth - 8);
           return;
         }
 
@@ -3332,7 +3352,7 @@
           drawOsc(macdLine, mc.macd); drawOsc(signalLine, mc.signal);
           ctx.restore();
           ctx.font = '9px Pretendard, sans-serif'; ctx.fillStyle = theme.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText(absMax.toFixed(2), chartW + 6, pane.top + 14); ctx.fillText('0.00', chartW + 6, zeroY);
+          ctx.fillText(absMax.toFixed(2), chartW + 6, pane.top + 14, state.layout.rightAxisWidth - 8); ctx.fillText('0.00', chartW + 6, zeroY, state.layout.rightAxisWidth - 8);
           return;
         }
 
@@ -3355,7 +3375,7 @@
           drawOsc(kLine, sc.k); drawOsc(dLine, sc.d);
           ctx.restore();
           ctx.font = '9px Pretendard, sans-serif'; ctx.fillStyle = theme.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText('80', chartW + 6, y80); ctx.fillText('20', chartW + 6, y20);
+          ctx.fillText('80', chartW + 6, y80, state.layout.rightAxisWidth - 8); ctx.fillText('20', chartW + 6, y20, state.layout.rightAxisWidth - 8);
           return;
         }
 
@@ -3374,8 +3394,8 @@
           ctx.strokeStyle = getInd('obv').colors.line; ctx.lineWidth = 1.5; ctx.stroke();
           ctx.restore();
           ctx.font = '9px Pretendard, sans-serif'; ctx.fillStyle = theme.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText((max / 1000).toFixed(1) + 'K', chartW + 6, pane.top + 14);
-          ctx.fillText((min / 1000).toFixed(1) + 'K', chartW + 6, pane.bottom - 12);
+          ctx.fillText((max / 1000).toFixed(1) + 'K', chartW + 6, pane.top + 14, state.layout.rightAxisWidth - 8);
+          ctx.fillText((min / 1000).toFixed(1) + 'K', chartW + 6, pane.bottom - 12, state.layout.rightAxisWidth - 8);
         }
       }
 
@@ -3533,7 +3553,7 @@
           ctx.fillStyle = theme.crosshairBg;
           ctx.fillRect(chartW + 1, my - 9, state.layout.rightAxisWidth - 2, 18);
           ctx.fillStyle = theme.crosshairText;
-          ctx.font = '10px Pretendard, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.font = axisFont + 'px Pretendard, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
           ctx.fillText(formatPrice(yToPrice(my, mainPane, range)), chartW + 5, my);
         }
 
