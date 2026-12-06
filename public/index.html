@@ -1939,7 +1939,7 @@
         document.getElementById('legendMaRow').querySelectorAll('[data-ma-val]').forEach(el => { el.textContent = '–'; });
         const legendFriend = document.getElementById('legendFriend');
         legendFriend.hidden = !friend;
-        legendFriend.textContent = friend ? friend.name + ' 작도 · 보기 전용' : '';
+        legendFriend.textContent = friend ? friend.name : '';
         const load = ++friendDrawingLoad;
         if (friend) {
           hydrateDrawings([]);
@@ -3666,6 +3666,7 @@
       let memberQuery = '';
       let memberResults = null;
       let memberTimer = 0;
+      let nickEditing = false;
       function loadFriends() {
         friendLoading ||= sb.rpc('chartjet_friends_overview').then(({ data, error }) => {
           if (error) throw error;
@@ -3689,12 +3690,13 @@
         if (key && searchKey(displayName(meta) + meta.name + (meta.ticker || meta.symbol)).includes(key)) return true;
         return /[ㄱ-ㅎ]/.test(q) && choseongKey(meta.name).includes(choseongKey(q));
       }
-      const FRIEND_ERRORS = { taken: '이미 쓰는 닉네임입니다.', too_long: '닉네임은 20자까지입니다.', not_found: '회원을 찾지 못했습니다.' };
+      const FRIEND_ERRORS = { empty: '닉네임을 입력해 주세요.', taken: '이미 쓰는 닉네임입니다.', too_long: '닉네임은 20자까지입니다.', not_found: '회원을 찾지 못했습니다.' };
       async function friendAction(name, args) {
         const { error } = await sb.rpc(name, args);
-        if (error) return showToast(FRIEND_ERRORS[error.message] || '처리하지 못했습니다.');
+        if (error) { showToast(FRIEND_ERRORS[error.message] || '처리하지 못했습니다.'); return false; }
         memberQuery = '';
         await loadFriends().catch(() => {});
+        return true;
       }
       function renderFriendPanel() {
         const el = document.getElementById('searchResultList');
@@ -3706,6 +3708,17 @@
             el.innerHTML = '<div class="p-4 text-center cj-text-muted text-xs">친구 목록을 불러오지 못했습니다. <button type="button" class="tv-btn" id="friendRetry">다시 시도</button></div>';
             el.querySelector('#friendRetry').onclick = renderFriendPanel;
           });
+          return;
+        }
+        const t = escapeMarketText;
+        const myNick = friendData.me?.nickname || '';
+        if (!myNick) {
+          el.innerHTML = `<div class="friend-section"><h3>닉네임 정하기</h3>
+            <p class="friend-empty">친구 기능을 쓰려면 먼저 닉네임을 정해 주세요. 친구에게는 이메일 대신 닉네임만 보입니다.</p>
+            <div class="friend-row"><input id="nickInput" class="cj-input grow px-2 py-1 text-xs" maxlength="20" placeholder="닉네임" />
+            <button type="button" id="nickSave" class="tv-btn border cj-border">저장</button></div></div>`;
+          el.querySelector('#nickSave').onclick = () => friendAction('chartjet_set_nickname', { nick: el.querySelector('#nickInput').value });
+          el.querySelector('#nickInput').onkeydown = e => { if (e.key === 'Enter') el.querySelector('#nickSave').click(); };
           return;
         }
         const q = document.getElementById('searchInput').value.trim();
@@ -3720,14 +3733,13 @@
             if (state.searchCat === 'FRIEND') renderFriendPanel();
           }, 300);
         }
-        const t = escapeMarketText;
         const row = (label, sub, buttons) => `<div class="friend-row"><span class="grow">${t(label)}${sub ? ` <small>${t(sub)}</small>` : ''}</span>${buttons}</div>`;
         const btn = (attr, uid, text) => `<button type="button" class="tv-btn border cj-border" ${attr}="${t(uid)}">${text}</button>`;
         const parts = [];
-        parts.push(`<div class="friend-section"><h3>내 닉네임</h3>
-          <div class="friend-row"><input id="nickInput" class="cj-input grow px-2 py-1 text-xs" maxlength="20" placeholder="닉네임" value="${t(friendData.me?.nickname || '')}" />
-          <button type="button" id="nickSave" class="tv-btn border cj-border">저장</button></div>
-          <small class="friend-empty">${t(friendData.me?.email || '')}</small></div>`);
+        parts.push(`<div class="friend-section"><h3>내 닉네임</h3>${nickEditing
+          ? `<div class="friend-row"><input id="nickInput" class="cj-input grow px-2 py-1 text-xs" maxlength="20" placeholder="닉네임" value="${t(myNick)}" />
+             <button type="button" id="nickSave" class="tv-btn border cj-border">저장</button><button type="button" id="nickCancel" class="tv-btn border cj-border">취소</button></div>`
+          : `<div class="friend-row"><b class="grow">${t(myNick)}</b><button type="button" id="nickEdit" class="tv-btn border cj-border">닉네임 수정</button></div>`}</div>`);
         if (q) {
           const rel = { friend: '<small>친구</small>', outgoing: '<small>요청함</small>' };
           parts.push(`<div class="friend-section"><h3>회원 검색</h3>${
@@ -3757,8 +3769,18 @@
         }).join('') || '<p class="friend-empty">위 검색창에 이메일이나 닉네임을 넣어 친구를 찾으세요.</p>'}</div>`);
         el.innerHTML = parts.join('');
 
-        el.querySelector('#nickSave').onclick = () => friendAction('chartjet_set_nickname', { nick: el.querySelector('#nickInput').value });
-        el.querySelector('#nickInput').onkeydown = e => { if (e.key === 'Enter') el.querySelector('#nickSave').click(); };
+        if (nickEditing) {
+          const input = el.querySelector('#nickInput');
+          el.querySelector('#nickSave').onclick = async () => {
+            if (input.value.trim() === myNick) { nickEditing = false; return renderFriendPanel(); }
+            if (await friendAction('chartjet_set_nickname', { nick: input.value })) { nickEditing = false; renderFriendPanel(); }
+          };
+          el.querySelector('#nickCancel').onclick = () => { nickEditing = false; renderFriendPanel(); };
+          input.onkeydown = e => { if (e.key === 'Enter') el.querySelector('#nickSave').click(); };
+          input.focus();
+        } else {
+          el.querySelector('#nickEdit').onclick = () => { nickEditing = true; renderFriendPanel(); };
+        }
         el.querySelectorAll('[data-freq]').forEach(b => { b.onclick = () => friendAction('chartjet_friend_request', { target: b.dataset.freq }); });
         el.querySelectorAll('[data-faccept]').forEach(b => { b.onclick = () => friendAction('chartjet_friend_respond', { other: b.dataset.faccept, accept: true }); });
         el.querySelectorAll('[data-fdecline]').forEach(b => { b.onclick = () => friendAction('chartjet_friend_respond', { other: b.dataset.fdecline, accept: false }); });
