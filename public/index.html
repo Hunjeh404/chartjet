@@ -4689,9 +4689,11 @@
             state.draftDrawing.points[state.draftDrawing.points.length - 1] = pt;
             const finalized = { ...state.draftDrawing, id: Date.now() + '' };
             if (finalized.type === 'curve') {
-              const { c } = curveScreenPoints(finalized, mainPane, range);
+              // 처음 제어점: 선분 중점에서 수직(법선) 방향으로 선분 길이의 25% (화면 좌표, 왼→오로 그리면 위로 볼록)
+              const { a, b } = curveScreenPoints(finalized, mainPane, range);
+              const c = [(a[0] + b[0]) / 2 + 0.25 * (b[1] - a[1]), (a[1] + b[1]) / 2 - 0.25 * (b[0] - a[0])];
               finalized.points = [...finalized.points, { index: xToIndex(c[0]), price: yToPrice(c[1], mainPane, range) }];
-              showToast('가운데 점을 끌어 곡선을 휘게 하세요.');
+              showToast('가운데 점을 끌어 곡률을 맞추세요.');
             }
             state.drawings.push(finalized); state.selectedDrawingId = finalized.id; state.draftDrawing = null;
             saveDrawings(); setActiveTool('crosshair'); updateDrawingStyleBar(); scheduleRender(); return;
