@@ -3396,7 +3396,8 @@
         const mx = Math.round(state.mouse.x) + 0.5;
         const my = Math.round(state.mouse.y) + 0.5;
         ctx.save();
-        ctx.strokeStyle = theme.crosshair;
+        ctx.strokeStyle = theme.retracementStrong;
+        ctx.globalAlpha = 0.6;
         ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(mx, 0); ctx.lineTo(mx, chartH); ctx.moveTo(0, my); ctx.lineTo(chartW, my); ctx.stroke();
         ctx.restore();
@@ -4290,6 +4291,7 @@
         if (e.touches.length >= 2) {
           lastChartTap = null;
           state.dragMode = null;
+          clearTimeout(touchState?.longPress);
           touchState = { mode: 'pinch', dist: touchDist(e), barSpacing: state.barSpacing };
           showLoupe(false); state.mouse.inside = false; setUiDim(true); scheduleRender();
           return;
@@ -4308,6 +4310,18 @@
         if (!area) lastChartTap = null;
         state.mouse.x = p.x; state.mouse.y = p.y;
         if (area !== 'price-axis') pointerDown(p.x, p.y, true);
+        if (state.dragMode === 'pan') {
+          const pressed = touchState;
+          pressed.longPress = setTimeout(() => {
+            if (touchState !== pressed || state.dragMode !== 'pan') return;
+            state.dragMode = null;
+            touchState = { mode: 'inspect' };
+            lastChartTap = null;
+            state.mouse.inside = true;
+            scheduleRender();
+          }, 450);
+          pressed.start = p;
+        }
         if (state.dragMode === 'dragHandle') { state.mouse.inside = true; showLoupe(true); scheduleRender(); }
       }, { passive: false });
 
@@ -4323,6 +4337,16 @@
         }
         if (e.touches.length !== 1) return;
         const p = localPos(e.touches[0].clientX, e.touches[0].clientY);
+        if (touchState.mode === 'inspect') {
+          state.mouse.x = Math.max(0, Math.min(getChartWidth() - 1, p.x));
+          state.mouse.y = Math.max(0, Math.min(state.layout.height - state.layout.bottomAxisHeight - 1, p.y));
+          scheduleRender();
+          return;
+        }
+        if (touchState.longPress && Math.hypot(p.x - touchState.start.x, p.y - touchState.start.y) > 8) {
+          clearTimeout(touchState.longPress);
+          touchState.longPress = 0;
+        }
         if (touchState.mode === 'aim') {
           const mainPane = state.layout.panes[0];
           touchState.x = Math.max(0, Math.min(getChartWidth() - 1, p.x));
@@ -4342,6 +4366,7 @@
 
       function endTouch(e) {
         e.preventDefault();
+        clearTimeout(touchState?.longPress);
         const cancelled = e.type === 'touchcancel';
         if (!cancelled && touchState?.mode === 'aim') {
           pointerDown(touchState.x, touchState.y, true);
