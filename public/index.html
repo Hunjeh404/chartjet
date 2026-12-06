@@ -1184,6 +1184,7 @@
         <button data-fib-lv="1.618" class="fib-lv-btn tv-btn px-1.5 h-6 font-mono text-[9px]">1.618</button>
       </div>
       <div class="w-px h-4 bg-[var(--border-color)] mx-0.5"></div>
+      <button id="btnStyleClone" class="tv-btn px-2 h-6" title="복제">복제</button>
       <button id="btnStyleDelete" class="tv-btn px-2 h-6 text-[var(--up)]">삭제</button>
     </div>
     <div id="colorPopover" class="cj-popover" role="dialog" aria-label="선 색 고르기" hidden>
@@ -5635,6 +5636,17 @@
           saveDrawings(); updateDrawingStyleBar(); scheduleRender();
         };
       });
+      // 복제: 오른쪽 아래로 20px 비켜 놓고 복제본을 선택
+      document.getElementById('btnStyleClone').onclick = () => {
+        const d = state.drawings.find(x => x.id === state.selectedDrawingId);
+        if (!d) return;
+        const pane = state.layout.panes[0], range = getMainPriceRange();
+        const copy = JSON.parse(JSON.stringify(d));
+        copy.id = Date.now() + '';
+        copy.points = d.points.map(p => ({ index: p.index + 20 / state.barSpacing, price: yToPrice(priceToY(p.price, pane, range) + 20, pane, range) }));
+        state.drawings.push(copy); state.selectedDrawingId = copy.id;
+        saveDrawings(); updateDrawingStyleBar(); scheduleRender();
+      };
       document.getElementById('btnStyleDelete').onclick = () => {
         if (!state.selectedDrawingId) return;
         state.drawings = state.drawings.filter(d => d.id !== state.selectedDrawingId);
