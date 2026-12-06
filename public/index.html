@@ -1922,8 +1922,22 @@
       }
 
       // 야후가 밝힌 거래소별 지연: 한국 20분, CME 그룹 10분, 미국 주식 실시간
+      // 주식·지수·선물: 정규장 밖이면 Pre(한국은 장전) / After(미국 주식) / 장마감
+      let marketSession = null;
+      function sessionLabel() {
+        if (!marketSession) return null;
+        const [preStart, open, close, postEnd, tz] = marketSession;
+        const now = Date.now() / 1000;
+        if (now >= open && now < close) return null;
+        const korea = tz === 'Asia/Seoul';
+        if (now >= preStart && now < open) return korea ? '장전' : 'Pre';
+        if (!korea && now >= close && now < postEnd) return 'After';
+        return '장마감';
+      }
       function delayLabel(meta) {
         if (!relaySymbol(meta)) return 'LIVE';
+        const closed = sessionLabel();
+        if (closed) return closed;
         const minutes = meta.delay ?? ({ KOSPI: 20, KOSDAQ: 20, CME: 10 }[meta.cat] || 0);
         return minutes ? '-' + minutes + 'm' : 'LIVE';
       }
@@ -1986,10 +2000,10 @@
           ? UPBIT_HOST + '/candles/' + UPBIT_TF[tf] + '?market=' + market + '&count=' + (recent ? 4 : 200)
           : BINANCE_HOST[meta.cat] + '/klines?symbol=' + market + '&interval=' + BINANCE_TF[tf] + '&limit=' + (recent ? 4 : 500);
         try {
-          const raw = relay
-            ? (await relayFetch({ action: 'candles', symbol: relay, tf, refresh }, controller.signal)).candles
-            : await marketFetch(url, controller.signal);
+          const relayed = relay && await relayFetch({ action: 'candles', symbol: relay, tf, refresh }, controller.signal);
+          const raw = relay ? relayed.candles : await marketFetch(url, controller.signal);
           if (controller !== candleRequest || controller.signal.aborted) return;
+          marketSession = relay && Array.isArray(relayed.session) ? relayed.session : null;
           let incoming = readExchangeCandles(raw, isUpbit);
           if (tf === '1Y' && !relay) incoming = groupByYear(incoming);
           if (!incoming.length) throw new Error('캔들 없음');

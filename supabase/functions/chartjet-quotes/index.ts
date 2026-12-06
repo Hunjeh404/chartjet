@@ -40,13 +40,15 @@ async function account(req: Request) {
 // 야후 일봉이 비어 있는 종목: 시간봉(최대 2년)을 현지 날짜로 묶어 일·주·월·연봉을 만든다
 const FROM_HOURLY = new Set(['^KS200']);
 
-const candleCache = new Map<string, { at: number; data: number[][] }>();
+// 장 시간: [프리 시작, 정규 시작, 정규 끝, 애프터 끝](초), 거래소 시간대. 가장 최근(선물은 다음) 거래일 기준
+type Session = [number, number, number, number, string] | null;
+const candleCache = new Map<string, { at: number; data: number[][]; session: Session }>();
 async function candles(symbol: string, tf: string, refresh: boolean) {
   const fromHourly = FROM_HOURLY.has(symbol) && ['1D', '1W', '1M', '1Y'].includes(tf);
   const [interval, full, short] = fromHourly ? ['60m', '2y', tf === '1D' ? '5d' : tf === '1W' ? '1mo' : '2y'] : TF[tf];
   const key = symbol + '|' + tf + '|' + refresh;
   const hit = candleCache.get(key);
-  if (hit && Date.now() - hit.at < 15000) return hit.data;
+  if (hit && Date.now() - hit.at < 15000) return hit;
   const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) +
     '?interval=' + interval + '&range=' + (refresh ? short : full) + '&includePrePost=false';
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
@@ -94,8 +96,11 @@ async function candles(symbol: string, tf: string, refresh: boolean) {
     }
     rows = [...years.values()];
   }
-  candleCache.set(key, { at: Date.now(), data: rows });
-  return rows;
+  const p = result.meta?.currentTradingPeriod;
+  const session: Session = p?.regular ? [p.pre?.start ?? p.regular.start, p.regular.start, p.regular.end, p.post?.end ?? p.regular.end, String(result.meta?.exchangeTimezoneName || '')] : null;
+  const value = { at: Date.now(), data: rows, session };
+  candleCache.set(key, value);
+  return value;
 }
 
 // 관심종목 목록용 현재가·전일 종가 (종목마다 30초 보관)
@@ -132,7 +137,8 @@ Deno.serve(async req => {
     }
     const symbol = String(body.symbol || '');
     if (!SYMBOL_RE.test(symbol) || !TF[body.tf]) return json({ error: 'bad request' }, 400);
-    return json({ candles: await candles(symbol, body.tf, !!body.refresh) });
+    const { data, session } = await candles(symbol, body.tf, !!body.refresh);
+    return json({ candles: data, session });
   } catch (e) {
     return json({ error: String(e) }, 502);
   }
