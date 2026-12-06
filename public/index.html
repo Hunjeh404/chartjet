@@ -778,6 +778,14 @@
     .symbol-search-exchange { font-size: 10px; color: var(--text-secondary); }
     .symbol-search-star { width: 28px; height: 28px; font-size: 17px; flex-shrink: 0; }
     .symbol-search-star.starred { color: var(--accent); }
+    .legend-friend { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--bg-active); color: var(--accent); font-weight: 600; white-space: nowrap; }
+    .friend-section { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+    .friend-section h3 { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
+    .friend-row { display: flex; align-items: center; gap: 6px; font-size: 12px; min-height: 28px; }
+    .friend-row > .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .friend-row small { font-size: 10px; color: var(--text-secondary); }
+    .friend-row .tv-btn { padding: 2px 8px; font-size: 11px; flex-shrink: 0; }
+    .friend-empty { font-size: 11px; color: var(--text-secondary); }
     .symbol-search-more { width: 100%; padding: 8px; font-size: 11px; }
   </style>
 </head>
@@ -899,6 +907,7 @@
           <button type="button" data-cat="KOSDAQ" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">코스닥</button>
           <button type="button" data-cat="US" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">미국주식</button>
           <button type="button" data-cat="CME" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">CME 선물</button>
+          <button type="button" data-cat="FRIEND" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">친구</button>
         </div>
         <p id="searchStatus" class="cj-text-muted text-[10px]" role="status" hidden></p>
         <div id="cmeMarketTools" hidden>
@@ -1012,6 +1021,7 @@
         <button id="btnLegendSymbol" class="cursor-pointer transition" title="종목검색 열기">
           <span id="legendSymbol" class="font-bold text-[13px] cj-text-strong">BTCUSDT</span>
           <span id="legendTicker" class="cj-text-muted"></span>
+          <span id="legendFriend" class="legend-friend" hidden></span>
           <span id="legendPrice" class="font-mono num text-[12px] font-semibold"></span>
           <span id="legendChange" class="font-mono num text-[11px]"></span>
           <span id="dataSourceBadge" class="text-[9px] px-1 rounded font-semibold tracking-wide">연결 중</span>
@@ -1553,6 +1563,7 @@
         // Watchlist & Presets
         watchlist: loadJson('cj_watchlist', [...DEFAULT_WATCHLIST]),
         watchlistPrices: Object.create(null),
+        friendView: null,
         candleSettings: { ...DEFAULT_CANDLE_SETTINGS, ...loadJson('cj_candle_settings', {}) },
         maSettings: loadJson('cj_ma_settings', JSON.parse(JSON.stringify(DEFAULT_MA_SETTINGS))),
         indicators: buildIndicators(),
@@ -1845,7 +1856,7 @@
 
       function updateChartCandles(candles, meta) {
         state.candles = candles;
-        if (placeDrawings()) {
+        if (placeDrawings() && !state.friendView) {
           committedDrawings = serializeDrawings();
           safeStorage.set('cj_drawings_' + state.symbol, committedDrawings);
         }
@@ -1901,12 +1912,15 @@
         }
       }
 
-      function loadSymbolData(symbol, tf) {
+      let friendDrawingLoad = 0;
+      function loadSymbolData(symbol, tf, friend = symbol === state.symbol ? state.friendView : null) {
         candleRequest?.abort();
         candleRequest = null;
         state.symbol = symbol;
         state.timeframe = tf;
-        safeStorage.set('cj_last_view', JSON.stringify({ symbol, tf }));
+        state.friendView = friend || null;
+        if (!friend) safeStorage.set('cj_last_view', JSON.stringify({ symbol, tf }));
+        if (friend) setActiveTool('crosshair');
         const meta = getSymbolMeta(symbol);
 
         document.getElementById('legendSymbol').textContent = displayName(meta);
@@ -1923,8 +1937,24 @@
         document.getElementById('legendChange').textContent = '';
         document.getElementById('legendOhlc').textContent = '';
         document.getElementById('legendMaRow').querySelectorAll('[data-ma-val]').forEach(el => { el.textContent = '–'; });
-        hydrateDrawings(loadJson('cj_drawings_' + symbol, []));
-        committedDrawings = safeStorage.get('cj_drawings_' + symbol) || '[]';
+        const legendFriend = document.getElementById('legendFriend');
+        legendFriend.hidden = !friend;
+        legendFriend.textContent = friend ? friend.name + ' 작도 · 보기 전용' : '';
+        const load = ++friendDrawingLoad;
+        if (friend) {
+          hydrateDrawings([]);
+          committedDrawings = '[]';
+          sb.rpc('chartjet_friend_drawings', { friend: friend.uid, sym: symbol }).then(({ data, error }) => {
+            if (load !== friendDrawingLoad) return;
+            if (error) return showToast('친구 차트를 볼 수 없습니다.');
+            hydrateDrawings(JSON.parse(data || '[]'));
+            placeDrawings();
+            scheduleRender();
+          });
+        } else {
+          hydrateDrawings(loadJson('cj_drawings_' + symbol, []));
+          committedDrawings = safeStorage.get('cj_drawings_' + symbol) || '[]';
+        }
         updateUndoButton();
         state.selectedDrawingId = null;
         state.draftDrawing = null;
@@ -2201,7 +2231,7 @@
       let committedDrawings = '[]';
 
       function updateUndoButton() {
-        document.getElementById('btnUndoDrawing').disabled = !drawingUndoHistory.get(state.symbol)?.length;
+        document.getElementById('btnUndoDrawing').disabled = !!state.friendView || !drawingUndoHistory.get(state.symbol)?.length;
       }
 
       // 캔들 순번 ↔ 시각. 캔들 사이·바깥은 비례로 계산해서 다른 봉 주기에서도 같은 시각에 놓임
@@ -2270,6 +2300,7 @@
       }
 
       function saveDrawings() {
+        if (state.friendView) return;
         rememberDrawingStyle();
         const current = serializeDrawings();
         if (current === committedDrawings) return;
@@ -2283,6 +2314,7 @@
       }
 
       function undoDrawing() {
+        if (state.friendView) return;
         const previous = drawingUndoHistory.get(state.symbol)?.pop();
         if (previous === undefined) return;
         committedDrawings = previous;
@@ -3556,6 +3588,7 @@
       }
 
       function renderSearchResults() {
+        if (state.searchCat === 'FRIEND') return renderFriendPanel();
         const query = readMarketQuery(document.getElementById('searchInput').value || '');
         const el = document.getElementById('searchResultList');
         const list = findInstruments(query);
@@ -3607,7 +3640,7 @@
         }
         el.querySelectorAll('[data-pick-sym]').forEach(btn => {
           btn.onclick = () => {
-            loadSymbolData(btn.dataset.pickSym, state.timeframe);
+            loadSymbolData(btn.dataset.pickSym, state.timeframe, null);
             closeDrawer();
           };
         });
@@ -3622,6 +3655,130 @@
             el.scrollTop = oldScroll;
             const current = Array.from(el.querySelectorAll('[data-star-sym]')).find(star => star.dataset.starSym === symbol);
             current?.focus({ preventScroll: true });
+          };
+        });
+      }
+
+      // 친구: 닉네임, 회원 검색, 요청, 친구 작도 종목
+      let friendData = null;
+      let friendLoading = null;
+      let memberQuery = '';
+      let memberResults = null;
+      let memberTimer = 0;
+      function loadFriends() {
+        friendLoading ||= sb.rpc('chartjet_friends_overview').then(({ data, error }) => {
+          if (error) throw error;
+          friendData = data;
+          if (state.activeDrawer === 'search' && state.searchCat === 'FRIEND') renderFriendPanel();
+          if (state.activeDrawer === 'watchlist') renderWatchlist();
+        }).finally(() => { friendLoading = null; });
+        return friendLoading;
+      }
+      function friendName(uid) {
+        const f = friendData?.friends.find(x => x.uid === uid);
+        return f ? f.nickname || f.email.split('@')[0] : '친구';
+      }
+      function parseFriendEntry(entry) {
+        const m = /^friend:([0-9a-f-]{36}):(.+)$/.exec(entry);
+        return m && { uid: m[1], symbol: m[2] };
+      }
+      function friendChartMatch(meta, q) {
+        if (!q) return true;
+        const key = searchKey(q);
+        if (key && searchKey(displayName(meta) + meta.name + (meta.ticker || meta.symbol)).includes(key)) return true;
+        return /[ㄱ-ㅎ]/.test(q) && choseongKey(meta.name).includes(choseongKey(q));
+      }
+      const FRIEND_ERRORS = { taken: '이미 쓰는 닉네임입니다.', too_long: '닉네임은 20자까지입니다.', not_found: '회원을 찾지 못했습니다.' };
+      async function friendAction(name, args) {
+        const { error } = await sb.rpc(name, args);
+        if (error) return showToast(FRIEND_ERRORS[error.message] || '처리하지 못했습니다.');
+        memberQuery = '';
+        await loadFriends().catch(() => {});
+      }
+      function renderFriendPanel() {
+        const el = document.getElementById('searchResultList');
+        document.getElementById('cmeMarketTools').hidden = true;
+        document.getElementById('searchStatus').hidden = true;
+        if (!friendData) {
+          el.innerHTML = '<div class="p-4 text-center cj-text-muted text-xs">친구 목록을 불러오는 중입니다.</div>';
+          loadFriends().catch(() => {
+            el.innerHTML = '<div class="p-4 text-center cj-text-muted text-xs">친구 목록을 불러오지 못했습니다. <button type="button" class="tv-btn" id="friendRetry">다시 시도</button></div>';
+            el.querySelector('#friendRetry').onclick = renderFriendPanel;
+          });
+          return;
+        }
+        const q = document.getElementById('searchInput').value.trim();
+        if (q !== memberQuery) {
+          memberQuery = q;
+          memberResults = null;
+          clearTimeout(memberTimer);
+          if (q) memberTimer = setTimeout(async () => {
+            const { data, error } = await sb.rpc('chartjet_search_members', { q });
+            if (memberQuery !== q) return;
+            memberResults = error ? [] : data;
+            if (state.searchCat === 'FRIEND') renderFriendPanel();
+          }, 300);
+        }
+        const t = escapeMarketText;
+        const row = (label, sub, buttons) => `<div class="friend-row"><span class="grow">${t(label)}${sub ? ` <small>${t(sub)}</small>` : ''}</span>${buttons}</div>`;
+        const btn = (attr, uid, text) => `<button type="button" class="tv-btn border cj-border" ${attr}="${t(uid)}">${text}</button>`;
+        const parts = [];
+        parts.push(`<div class="friend-section"><h3>내 닉네임</h3>
+          <div class="friend-row"><input id="nickInput" class="cj-input grow px-2 py-1 text-xs" maxlength="20" placeholder="닉네임" value="${t(friendData.me?.nickname || '')}" />
+          <button type="button" id="nickSave" class="tv-btn border cj-border">저장</button></div>
+          <small class="friend-empty">${t(friendData.me?.email || '')}</small></div>`);
+        if (q) {
+          const rel = { friend: '<small>친구</small>', outgoing: '<small>요청함</small>' };
+          parts.push(`<div class="friend-section"><h3>회원 검색</h3>${
+            memberResults === null ? '<p class="friend-empty">검색 중입니다.</p>'
+            : memberResults.map(m => row(m.label, '', rel[m.relation] || (m.relation === 'incoming' ? btn('data-faccept', m.uid, '수락') : btn('data-freq', m.uid, '친구 요청')))).join('')
+              || '<p class="friend-empty">이메일은 전체를, 닉네임은 일부를 입력하세요.</p>'}</div>`);
+        }
+        if (friendData.incoming.length) parts.push(`<div class="friend-section"><h3>받은 요청</h3>${
+          friendData.incoming.map(m => row(m.label, '', btn('data-faccept', m.uid, '수락') + btn('data-fdecline', m.uid, '거절'))).join('')}</div>`);
+        if (friendData.outgoing.length) parts.push(`<div class="friend-section"><h3>보낸 요청</h3>${
+          friendData.outgoing.map(m => row(m.label, '', btn('data-fcancel', m.uid, '취소'))).join('')}</div>`);
+        parts.push(`<div class="friend-section"><h3>친구 종목</h3>${friendData.friends.map(f => {
+          const name = f.nickname || f.email.split('@')[0];
+          const charts = f.charts.map(c => ({ ...c, meta: getSymbolMeta(c.symbol) })).filter(c => friendChartMatch(c.meta, q));
+          return `<div class="friend-row" style="margin-top:4px"><b class="grow">${t(name)} <small>${t(f.email)}</small></b>${btn('data-fremove', f.uid, '친구 삭제')}</div>
+            ${charts.map(c => {
+              const entry = 'friend:' + f.uid + ':' + c.symbol;
+              const starred = state.watchlist.includes(entry);
+              return `<div class="symbol-search-result">
+                <button type="button" class="symbol-search-pick" data-fchart="${t(entry)}">
+                  <span class="symbol-search-heading"><b>${t(displayName(c.meta))}</b><span class="symbol-search-exchange">${t(c.meta.ticker || c.symbol)}</span></span>
+                  <span class="symbol-search-name">작도 ${c.count}개</span>
+                </button>
+                <button type="button" data-fstar="${t(entry)}" class="tv-btn symbol-search-star${starred ? ' starred' : ''}" aria-label="관심종목" aria-pressed="${starred}">${starred ? '★' : '☆'}</button>
+              </div>`;
+            }).join('') || `<p class="friend-empty">${q ? '맞는 종목이 없습니다.' : '작도한 종목이 없습니다.'}</p>`}`;
+        }).join('') || '<p class="friend-empty">위 검색창에 이메일이나 닉네임을 넣어 친구를 찾으세요.</p>'}</div>`);
+        el.innerHTML = parts.join('');
+
+        el.querySelector('#nickSave').onclick = () => friendAction('chartjet_set_nickname', { nick: el.querySelector('#nickInput').value });
+        el.querySelector('#nickInput').onkeydown = e => { if (e.key === 'Enter') el.querySelector('#nickSave').click(); };
+        el.querySelectorAll('[data-freq]').forEach(b => { b.onclick = () => friendAction('chartjet_friend_request', { target: b.dataset.freq }); });
+        el.querySelectorAll('[data-faccept]').forEach(b => { b.onclick = () => friendAction('chartjet_friend_respond', { other: b.dataset.faccept, accept: true }); });
+        el.querySelectorAll('[data-fdecline]').forEach(b => { b.onclick = () => friendAction('chartjet_friend_respond', { other: b.dataset.fdecline, accept: false }); });
+        el.querySelectorAll('[data-fcancel]').forEach(b => { b.onclick = () => friendAction('chartjet_friend_remove', { other: b.dataset.fcancel }); });
+        el.querySelectorAll('[data-fremove]').forEach(b => {
+          b.onclick = () => { if (confirm(friendName(b.dataset.fremove) + ' 님을 친구에서 삭제할까요?')) friendAction('chartjet_friend_remove', { other: b.dataset.fremove }); };
+        });
+        el.querySelectorAll('[data-fchart]').forEach(b => {
+          b.onclick = () => {
+            const f = parseFriendEntry(b.dataset.fchart);
+            loadSymbolData(f.symbol, state.timeframe, { uid: f.uid, name: friendName(f.uid) });
+            closeDrawer();
+          };
+        });
+        el.querySelectorAll('[data-fstar]').forEach(b => {
+          b.onclick = () => {
+            const entry = b.dataset.fstar;
+            if (state.watchlist.includes(entry)) state.watchlist = state.watchlist.filter(x => x !== entry);
+            else state.watchlist.push(entry);
+            safeStorage.set('cj_watchlist', JSON.stringify(state.watchlist));
+            renderFriendPanel();
           };
         });
       }
@@ -3647,19 +3804,21 @@
           return;
         }
         el.innerHTML = state.watchlist.map(sym => {
-          const meta = getSymbolMeta(sym);
-          const d = state.watchlistPrices[sym];
+          const friend = parseFriendEntry(sym);
+          const base = friend ? friend.symbol : sym;
+          const meta = getSymbolMeta(base);
+          const d = state.watchlistPrices[base];
           const diff = d ? d.price - d.prevClose : 0;
           const pct = d ? (diff / (d.prevClose || 1)) * 100 : 0;
-          const ticker = escapeMarketText(meta.ticker || sym);
+          const ticker = escapeMarketText(meta.ticker || base);
           const symbol = escapeMarketText(sym);
           const description = escapeMarketText(meta.name + ' · ' + meta.exchange);
           const isUp = diff >= 0;
-          const isCurrent = sym === state.symbol;
+          const isCurrent = base === state.symbol && (friend ? state.friendView?.uid === friend.uid : !state.friendView);
           return `
             <div data-wl-sym="${symbol}" class="group grid grid-cols-12 items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--bg-hover)] transition ${isCurrent ? 'bg-[var(--bg-active)] border-l-2 border-[var(--accent)]' : ''}">
               <div class="col-span-5 min-w-0 pr-1">
-                <div class="font-bold cj-text-strong text-xs truncate" title="${description}">${escapeMarketText(displayName(meta))}</div>
+                <div class="font-bold cj-text-strong text-xs truncate" title="${description}">${escapeMarketText(displayName(meta) + (friend ? ' · ' + friendName(friend.uid) : ''))}</div>
                 <div class="text-[10px] cj-text-muted truncate">${ticker} · ${escapeMarketText(meta.exchange)}</div>
               </div>
               <div class="col-span-4 text-right font-mono text-[11px] ${isUp ? 'text-up' : 'text-down'}">
@@ -3676,7 +3835,9 @@
         el.querySelectorAll('[data-wl-sym]').forEach(row => {
           row.onclick = (e) => {
             if (e.target.closest('[data-wl-del]')) return;
-            loadSymbolData(row.dataset.wlSym, state.timeframe);
+            const friend = parseFriendEntry(row.dataset.wlSym);
+            if (friend) loadSymbolData(friend.symbol, state.timeframe, { uid: friend.uid, name: friendName(friend.uid) });
+            else loadSymbolData(row.dataset.wlSym, state.timeframe, null);
             closeDrawer();
           };
         });
@@ -3927,7 +4088,7 @@
           }
         }
 
-        if (my <= mainPane.bottom) {
+        if (my <= mainPane.bottom && !state.friendView) {
           const hit = hitTestDrawings(mx, my, mainPane, range, isTouch ? 2.2 : 1);
           if (hit.drawing) {
             const wasSelected = state.selectedDrawingId === hit.drawing.id;
@@ -4236,6 +4397,10 @@
       }
 
       function setActiveTool(tool) {
+        if (state.friendView && tool !== 'crosshair') {
+          showToast('친구 차트는 보기 전용입니다.');
+          tool = 'crosshair';
+        }
         state.activeTool = tool;
         state.draftDrawing = null;
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
@@ -4476,6 +4641,7 @@
       document.querySelectorAll('.cat-pill').forEach(btn => {
         btn.onclick = () => {
           state.searchCat = btn.dataset.cat;
+          document.getElementById('searchInput').placeholder = state.searchCat === 'FRIEND' ? '친구 종목 · 회원 이메일·닉네임 검색' : '종목명·티커 검색';
           document.querySelectorAll('.cat-pill').forEach(b => {
             const active = b === btn;
             b.classList.toggle('active', active);
@@ -4534,6 +4700,7 @@
         scheduleRender();
       };
       document.getElementById('btnDeleteDrawing').onclick = () => {
+        if (state.friendView) return showToast('친구 차트는 보기 전용입니다.');
         if (!state.drawings.length) return;
         if (state.selectedDrawingId) {
           state.drawings = state.drawings.filter(d => d.id !== state.selectedDrawingId);
@@ -4839,6 +5006,7 @@
           showGate('저장된 내용을 불러오는 중입니다.');
           if (await loadAccountState(data.session.user.id)) return;
           gate.hidden = true;
+          loadFriends().catch(() => {});
           if (relaySymbol(getSymbolMeta(state.symbol))) loadSymbolData(state.symbol, state.timeframe);
         } catch (error) {
           if (error.status === 403) {
