@@ -2561,11 +2561,56 @@
         });
       }
 
-      // 곡선: points = [시작, 끝, 조절점]. 손잡이는 조절점이 아니라 곡선 한가운데(t=0.5)에 둠
+      // 곡선: points = [시작, 끝, 조절점]. 화면 픽셀 좌표의 2차 베지어 B(t) = (1-t)²A + 2t(1-t)C + t²B
+      // 손잡이는 조절점이 아니라 곡선이 가장 많이 휘는 곳(꼭짓점: B'(t)·B'' = 0)에 둠
+      const bezierAt = (a, c, b, t) => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; };
+      function curveVertexT(a, c, b) {
+        const dx = a[0] - 2 * c[0] + b[0], dy = a[1] - 2 * c[1] + b[1], dd = dx * dx + dy * dy;
+        if (dd < 1e-6) return 0.5; // 직선
+        const t = -((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / dd;
+        return Math.max(0.1, Math.min(0.9, t)); // 꼭짓점이 양끝 밖이면 끝점 손잡이와 겹치지 않게 안쪽에 둠
+      }
       function curveScreenPoints(d, pane, range) {
         const [a, b] = d.points.map(p => [indexToX(p.index), priceToY(p.price, pane, range)]);
         const c = d.points[2] ? [indexToX(d.points[2].index), priceToY(d.points[2].price, pane, range)] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        return { a, b, c, mid: [(a[0] + 2 * c[0] + b[0]) / 4, (a[1] + 2 * c[1] + b[1]) / 4] };
+        const t = curveVertexT(a, c, b);
+        return { a, b, c, t, mid: bezierAt(a, c, b, t) };
+      }
+      // 꼭짓점이 (mx, my)에 오도록 조절점 계산: t를 훑어 B(t) = M 이면서 꼭짓점 조건을 만족하는 t를 찾음
+      function curveControlForVertex(a, b, m, prevT) {
+        const ctrlAt = t => { const k = 2 * t * (1 - t); return [(m[0] - (1 - t) ** 2 * a[0] - t * t * b[0]) / k, (m[1] - (1 - t) ** 2 * a[1] - t * t * b[1]) / k]; };
+        const f = t => { const c = ctrlAt(t); const dx = a[0] - 2 * c[0] + b[0], dy = a[1] - 2 * c[1] + b[1];
+          const vx = (c[0] - a[0]) + t * dx, vy = (c[1] - a[1]) + t * dy; return vx * dx + vy * dy; };
+        let best = null;
+        for (let t = 0.1; t < 0.9; t += 0.01) {
+          const t2 = Math.min(0.9, t + 0.01);
+          let lo = t, hi = t2, flo = f(lo), fhi = f(hi);
+          if (flo === 0) { hi = lo; } else if (Math.sign(flo) === Math.sign(fhi)) continue;
+          for (let i = 0; i < 30 && hi - lo > 1e-6; i++) { const mid = (lo + hi) / 2, fm = f(mid); if (Math.sign(fm) === Math.sign(flo)) { lo = mid; flo = fm; } else hi = mid; }
+          const root = (lo + hi) / 2;
+          if (best === null || Math.abs(root - prevT) < Math.abs(best - prevT)) best = root;
+        }
+        return ctrlAt(best ?? 0.5); // 꼭짓점으로 만들 수 없는 위치면 그 점을 한가운데로 지나게
+      }
+      // 그릴 경로: 본선 + 좌우 연장(같은 포물선을 화면 밖까지)
+      function curvePath(d, pane, range, chartW) {
+        const { a, b, c } = curveScreenPoints(d, pane, range);
+        const pts = [];
+        for (let k = 0; k <= 64; k++) pts.push(bezierAt(a, c, b, k / 64));
+        const leftIsStart = a[0] <= b[0];
+        const extend = sign => {
+          const out = [];
+          let step = 0.01, t = sign < 0 ? 0 : 1;
+          for (let i = 0; i < 400; i++) {
+            t += sign * step; step *= 1.04;
+            const q = bezierAt(a, c, b, t); out.push(q);
+            if (q[0] < -40 || q[0] > chartW + 40 || q[1] < pane.top - 2000 || q[1] > pane.bottom + 2000) break;
+          }
+          return out;
+        };
+        const wantsStartSide = leftIsStart ? d.extendLeft : d.extendRight;
+        const wantsEndSide = leftIsStart ? d.extendRight : d.extendLeft;
+        return [...(wantsStartSide ? extend(-1).reverse() : []), ...pts, ...(wantsEndSide ? extend(1) : [])];
       }
       function drawingHandleXY(d, h, pane, range) {
         if (d.type === 'curve' && h === 2) return curveScreenPoints(d, pane, range).mid;
@@ -2585,13 +2630,9 @@
             }
           }
           if (d.type === 'curve' && d.points.length >= 2) {
-            const { a, b, c } = curveScreenPoints(d, mainPane, range);
-            let prev = a;
-            for (let k = 1; k <= 32; k++) {
-              const t = k / 32, u = 1 - t;
-              const pt = [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]];
-              if (distToSegment(mx, my, prev[0], prev[1], pt[0], pt[1]) <= 7 * tol) return { drawing: d, handleIndex: -1 };
-              prev = pt;
+            const path = curvePath(d, mainPane, range, chartW);
+            for (let k = 1; k < path.length; k++) {
+              if (distToSegment(mx, my, path[k - 1][0], path[k - 1][1], path[k][0], path[k][1]) <= 7 * tol) return { drawing: d, handleIndex: -1 };
             }
           }
           if (d.type === 'hline') {
@@ -3466,8 +3507,10 @@
           const e = extendSeg(indexToX(d.points[0].index), priceToY(d.points[0].price, pane, range), indexToX(d.points[1].index), priceToY(d.points[1].price, pane, range), d, chartW);
           ctx.beginPath(); ctx.moveTo(e.ax, e.ay); ctx.lineTo(e.bx, e.by); ctx.stroke();
         } else if (d.type === 'curve' && d.points.length >= 2) {
-          const { a, b, c } = curveScreenPoints(d, pane, range);
-          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(c[0], c[1], b[0], b[1]); ctx.stroke();
+          const path = curvePath(d, pane, range, chartW);
+          ctx.beginPath(); ctx.moveTo(path[0][0], path[0][1]);
+          for (let k = 1; k < path.length; k++) ctx.lineTo(path[k][0], path[k][1]);
+          ctx.stroke();
         } else if (d.type === 'channel' && d.points.length >= 2) {
           const x1 = indexToX(d.points[0].index), y1 = priceToY(d.points[0].price, pane, range);
           const x2 = indexToX(d.points[1].index), y2 = priceToY(d.points[1].price, pane, range);
@@ -4713,8 +4756,8 @@
         if (state.dragMode === 'dragHandle') {
           const d = state.drawings.find(x => x.id === state.selectedDrawingId);
           if (d && d.type === 'curve' && state.activeHandleIndex === 2) {
-            const { a, b } = curveScreenPoints(d, mainPane, range);
-            const cx = 2 * mx - (a[0] + b[0]) / 2, cy = 2 * my - (a[1] + b[1]) / 2;
+            const { a, b, t } = curveScreenPoints(d, mainPane, range);
+            const [cx, cy] = curveControlForVertex(a, b, [mx, my], t);
             d.points[2] = { index: xToIndex(cx), price: yToPrice(cy, mainPane, range) };
             scheduleRender();
           } else if (d) {
@@ -5017,7 +5060,7 @@
         scheduleRender();
       }
 
-      const EXTENDABLE = ['trendline', 'channel', 'fib', 'fibchannel'];
+      const EXTENDABLE = ['trendline', 'curve', 'channel', 'fib', 'fibchannel'];
       const drawingStyleBar = document.getElementById('drawingStyleBar');
       const styleBarDragHandle = document.getElementById('styleBarDragHandle');
       let styleBarPosition = null;
