@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#FBF5E9" />
+  <!-- 앱이 직접 밝은/어두운 화면을 고르므로 브라우저 강제 다크 모드(삼성 인터넷 등)가 색을 바꾸지 않게 -->
+  <meta name="color-scheme" content="light dark" />
   <title>cHartJet (차트젯) — Pro Charting</title>
   <style>
     /* Pretendard (SIL OFL 1.1, github.com/orioncactus/pretendard) — 쓰는 글자만 추려서 포함 */
@@ -381,6 +383,7 @@
       --glass-bg: #41332b;
       color-scheme: dark;
     }
+    html[data-theme="light"] { color-scheme: light; }
     html, body {
       background: var(--paper-grain), var(--desk);
       font-family: 'Pretendard', sans-serif;
