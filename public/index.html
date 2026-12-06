@@ -2689,13 +2689,13 @@
         ctx.stroke();
       }
 
-      // 오른쪽 가격 축: 비트코인 가격(00,000.00)이 딱 들어가는 너비가 기본.
+      // 오른쪽 가격 축: 비트코인 가격보다 한 자리 더(000,000.00) 들어가는 너비가 기본.
       // 더 긴 가격은 글꼴을 8px까지 줄이고, 그래도 넘치면 그만큼 너비를 늘림
       const AXIS_PAD = 9;
       let axisFont = 10;
       function fitPriceAxis(target = ctx) {
         target.font = '600 10px Pretendard, sans-serif';
-        const base = Math.ceil(target.measureText('00,000.00').width) + AXIS_PAD;
+        const base = Math.ceil(target.measureText('000,000.00').width) + AXIS_PAD;
         const range = getMainPriceRange();
         const last = state.candles[state.candles.length - 1];
         const widest = Math.max(...[range.max, range.min, last?.close].map(v => target.measureText(formatPrice(v)).width));
