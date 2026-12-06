@@ -2561,36 +2561,16 @@
         });
       }
 
-      // 곡선: points = [시작, 끝, 조절점]. 화면 픽셀 좌표의 2차 베지어 B(t) = (1-t)²A + 2t(1-t)C + t²B
-      // 손잡이는 조절점이 아니라 곡선이 가장 많이 휘는 곳(꼭짓점: B'(t)·B'' = 0)에 둠
+      // 곡선: points = [시작, 끝, 통과점]. 화면 픽셀 좌표의 2차 베지어 B(t) = (1-t)²A + 2t(1-t)C + t²B
+      // 손잡이 = 통과점. t = 시간 비율 (x_t - x_0)/(x_1 - x_0) 으로 두고 C = (P_t - (1-t)²A - t²B) / (2t(1-t))
       const bezierAt = (a, c, b, t) => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; };
-      function curveVertexT(a, c, b) {
-        const dx = a[0] - 2 * c[0] + b[0], dy = a[1] - 2 * c[1] + b[1], dd = dx * dx + dy * dy;
-        if (dd < 1e-6) return 0.5; // 직선
-        const t = -((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / dd;
-        return Math.max(0.1, Math.min(0.9, t)); // 꼭짓점이 양끝 밖이면 끝점 손잡이와 겹치지 않게 안쪽에 둠
-      }
       function curveScreenPoints(d, pane, range) {
         const [a, b] = d.points.map(p => [indexToX(p.index), priceToY(p.price, pane, range)]);
-        const c = d.points[2] ? [indexToX(d.points[2].index), priceToY(d.points[2].price, pane, range)] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const t = curveVertexT(a, c, b);
-        return { a, b, c, t, mid: bezierAt(a, c, b, t) };
-      }
-      // 꼭짓점이 (mx, my)에 오도록 조절점 계산: t를 훑어 B(t) = M 이면서 꼭짓점 조건을 만족하는 t를 찾음
-      function curveControlForVertex(a, b, m, prevT) {
-        const ctrlAt = t => { const k = 2 * t * (1 - t); return [(m[0] - (1 - t) ** 2 * a[0] - t * t * b[0]) / k, (m[1] - (1 - t) ** 2 * a[1] - t * t * b[1]) / k]; };
-        const f = t => { const c = ctrlAt(t); const dx = a[0] - 2 * c[0] + b[0], dy = a[1] - 2 * c[1] + b[1];
-          const vx = (c[0] - a[0]) + t * dx, vy = (c[1] - a[1]) + t * dy; return vx * dx + vy * dy; };
-        let best = null;
-        for (let t = 0.1; t < 0.9; t += 0.01) {
-          const t2 = Math.min(0.9, t + 0.01);
-          let lo = t, hi = t2, flo = f(lo), fhi = f(hi);
-          if (flo === 0) { hi = lo; } else if (Math.sign(flo) === Math.sign(fhi)) continue;
-          for (let i = 0; i < 30 && hi - lo > 1e-6; i++) { const mid = (lo + hi) / 2, fm = f(mid); if (Math.sign(fm) === Math.sign(flo)) { lo = mid; flo = fm; } else hi = mid; }
-          const root = (lo + hi) / 2;
-          if (best === null || Math.abs(root - prevT) < Math.abs(best - prevT)) best = root;
-        }
-        return ctrlAt(best ?? 0.5); // 꼭짓점으로 만들 수 없는 위치면 그 점을 한가운데로 지나게
+        const m = d.points[2] ? [indexToX(d.points[2].index), priceToY(d.points[2].price, pane, range)] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const t = a[0] === b[0] ? 0.5 : Math.max(0.05, Math.min(0.95, (m[0] - a[0]) / (b[0] - a[0]))); // 양끝 밖이면 안쪽 t로 (그래도 통과점은 지남)
+        const k = 2 * t * (1 - t);
+        const c = [(m[0] - (1 - t) ** 2 * a[0] - t * t * b[0]) / k, (m[1] - (1 - t) ** 2 * a[1] - t * t * b[1]) / k];
+        return { a, b, c, t, mid: m };
       }
       // 그릴 경로: 본선 + 좌우 연장(같은 포물선을 화면 밖까지)
       function curvePath(d, pane, range, chartW) {
@@ -4689,10 +4669,10 @@
             state.draftDrawing.points[state.draftDrawing.points.length - 1] = pt;
             const finalized = { ...state.draftDrawing, id: Date.now() + '' };
             if (finalized.type === 'curve') {
-              // 처음 제어점: 선분 중점에서 수직(법선) 방향으로 선분 길이의 25% (화면 좌표, 왼→오로 그리면 위로 볼록)
+              // 처음 제어점: 선분 중점에서 수직(법선) 방향으로 선분 길이의 25% (화면 좌표, 왼→오로 그리면 위로 볼록) → 통과점은 그 절반 자리
               const { a, b } = curveScreenPoints(finalized, mainPane, range);
-              const c = [(a[0] + b[0]) / 2 + 0.25 * (b[1] - a[1]), (a[1] + b[1]) / 2 - 0.25 * (b[0] - a[0])];
-              finalized.points = [...finalized.points, { index: xToIndex(c[0]), price: yToPrice(c[1], mainPane, range) }];
+              const m = [(a[0] + b[0]) / 2 + 0.125 * (b[1] - a[1]), (a[1] + b[1]) / 2 - 0.125 * (b[0] - a[0])];
+              finalized.points = [...finalized.points, { index: xToIndex(m[0]), price: yToPrice(m[1], mainPane, range) }];
               showToast('가운데 점을 끌어 곡률을 맞추세요.');
             }
             state.drawings.push(finalized); state.selectedDrawingId = finalized.id; state.draftDrawing = null;
@@ -4757,12 +4737,7 @@
         }
         if (state.dragMode === 'dragHandle') {
           const d = state.drawings.find(x => x.id === state.selectedDrawingId);
-          if (d && d.type === 'curve' && state.activeHandleIndex === 2) {
-            const { a, b, t } = curveScreenPoints(d, mainPane, range);
-            const [cx, cy] = curveControlForVertex(a, b, [mx, my], t);
-            d.points[2] = { index: xToIndex(cx), price: yToPrice(cy, mainPane, range) };
-            scheduleRender();
-          } else if (d) {
+          if (d) {
             const point = snapPointToCandle(mx, my, mainPane, range);
             d.points[state.activeHandleIndex] = point;
             showSnappedAnchor(point, mainPane, range);
