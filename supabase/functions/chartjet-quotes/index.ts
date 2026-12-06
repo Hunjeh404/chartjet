@@ -13,7 +13,8 @@ const json = (body: unknown, status = 200) =>
 // 봉 주기 → 야후 간격·기간 (처음 / 갱신)
 const TF: Record<string, [string, string, string]> = {
   '1m': ['1m', '5d', '1d'], '5m': ['5m', '1mo', '5d'], '15m': ['15m', '1mo', '5d'],
-  '1H': ['60m', '6mo', '5d'], '4H': ['60m', '2y', '1mo'], '1D': ['1d', '2y', '1mo'], '1W': ['1wk', '10y', '3mo']
+  '1H': ['60m', '6mo', '5d'], '4H': ['60m', '2y', '1mo'], '1D': ['1d', '2y', '1mo'], '1W': ['1wk', '10y', '3mo'],
+  '1M': ['1mo', 'max', '1y'], '1Y': ['1mo', 'max', 'max']  // 1Y는 월봉을 해마다 묶음
 };
 
 const allowCache = new Map<string, { email: string; allowed: boolean; until: number }>();
@@ -62,6 +63,17 @@ async function candles(symbol: string, tf: string, refresh: boolean) {
       else { g[2] = Math.max(g[2], r[2]); g[3] = Math.min(g[3], r[3]); g[4] = r[4]; g[5] += r[5]; }
     }
     rows = [...groups.values()];
+  }
+  if (tf === '1Y') {
+    // 거래소 현지 시각 기준 연도로 묶음 (예: 한국 1월 1일 0시 = UTC 전년 12월 31일)
+    const offset = (result.meta?.gmtoffset ?? 0) * 1000;
+    const years = new Map<number, number[]>();
+    for (const r of rows) {
+      const y = new Date(r[0] + offset).getUTCFullYear(), g = years.get(y);
+      if (!g) years.set(y, [...r]);
+      else { g[2] = Math.max(g[2], r[2]); g[3] = Math.min(g[3], r[3]); g[4] = r[4]; g[5] += r[5]; }
+    }
+    rows = [...years.values()];
   }
   candleCache.set(key, { at: Date.now(), data: rows });
   return rows;

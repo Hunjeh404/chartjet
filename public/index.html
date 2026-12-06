@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#FBF5E9" />
   <title>cHartJet (차트젯) — Pro Charting</title>
   <style>
     /* Pretendard (SIL OFL 1.1, github.com/orioncactus/pretendard) — 쓰는 글자만 추려서 포함 */
@@ -509,6 +511,7 @@
     }
     #authGate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg-canvas); }
     #authGate[hidden] { display: none; }
+    #btnHomeShortcut[hidden] { display: none; }
     #authGate .auth-card { display: grid; gap: 12px; justify-items: center; padding: 28px 32px; text-align: center; }
     #authGate h1 { margin: 0; font-size: 24px; font-weight: 800; color: var(--text-strong); }
     #authGate p { margin: 0; font-size: 13px; color: var(--text-secondary); }
@@ -594,7 +597,7 @@
       right: var(--price-axis-width);
       bottom: calc(var(--time-axis-height) + 5px);
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 3px;
       width: min(172px, calc(100% - var(--price-axis-width) - 6px));
       max-height: calc(100% - var(--time-axis-height) - 10px);
@@ -663,15 +666,6 @@
       border-width: 0 0 1.5px 1.5px;
       transform: rotate(-45deg);
     }
-    #homeShortcutHelp {
-      width: min(340px, calc(100% - 28px));
-      padding: 14px;
-      border-radius: 10px;
-      color: var(--text-primary);
-    }
-    #homeShortcutHelp::backdrop { background: rgb(25 19 14 / 0.4); }
-    #homeShortcutHelp form { display: flex; justify-content: flex-end; }
-    #homeShortcutHelp p { margin-block: 8px; }
     #toast, #drawingHint { border-radius: 7px 9px 7px 8px; }
     #toast.toast-top { top: max(10px, env(safe-area-inset-top)); bottom: auto; }
     #drawingStyleBar {
@@ -868,7 +862,7 @@
     <button id="btnUndoDrawing" type="button" class="rail-btn" title="작도 실행취소 (Ctrl+Z)" aria-label="작도 실행취소" disabled>
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="m9 7-5 5 5 5m-5-5h11a4 4 0 0 1 0 8"/></svg>
     </button>
-    <button id="btnHomeShortcut" type="button" class="rail-btn" title="홈 화면에 바로가기 추가" aria-label="홈 화면에 바로가기 추가" aria-haspopup="dialog">
+    <button id="btnHomeShortcut" type="button" class="rail-btn" title="홈 화면에 추가" aria-label="홈 화면에 추가" hidden>
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8m-2-1v10H5V10m4 5h6m-3-3v6"/></svg>
     </button>
     <button id="btnThemeToggle" class="rail-btn" title="테마 전환" aria-label="테마 전환">
@@ -1092,6 +1086,8 @@
         <button type="button" data-tf="4H" class="tf-btn tv-btn" aria-pressed="false">4H</button>
         <button type="button" data-tf="1D" class="tf-btn tv-btn" aria-pressed="false">1D</button>
         <button type="button" data-tf="1W" class="tf-btn tv-btn" aria-pressed="false">1W</button>
+        <button type="button" data-tf="1M" class="tf-btn tv-btn" aria-pressed="false">1M</button>
+        <button type="button" data-tf="1Y" class="tf-btn tv-btn" aria-pressed="false">1Y</button>
       </div>
     </div>
     <div id="scaleSettings">
@@ -1131,17 +1127,6 @@
       </div>
     </div>
   </div>
-
-  <dialog id="homeShortcutHelp" class="cj-popover" aria-labelledby="homeShortcutTitle">
-    <div id="homeShortcutTitle" class="cj-text-strong font-semibold">홈 화면에 바로가기 추가</div>
-    <p>삼성 인터넷 · 메뉴 → 현재 페이지 추가 → 홈 화면</p>
-    <p>Chrome · 더보기 → 설치 및 바로가기 만들기 → 바로가기 만들기</p>
-    <p>Safari · 공유 → 홈 화면에 추가</p>
-    <p id="localShortcutHint" class="cj-text-muted text-[11px]">다운로드한 파일도 브라우저가 해당 메뉴를 제공할 때 홈 화면에 추가할 수 있습니다.</p>
-    <form method="dialog">
-      <button type="submit" class="tv-btn px-3 py-1.5 border cj-border">닫기</button>
-    </form>
-  </dialog>
 
   <!-- TOAST -->
   <div id="toast" class="hidden fixed bottom-10 left-1/2 -translate-x-1/2 cj-popover cj-text-strong px-3.5 py-2 rounded-lg text-xs font-medium z-50 pointer-events-none"></div>
@@ -1234,10 +1219,11 @@
       const DEFAULT_BAR_SPACING = 9;
       const TF_MS = {
         '1m': 60000, '5m': 300000, '15m': 900000, '1H': 3600000,
-        '4H': 14400000, '1D': 86400000, '1W': 604800000
+        '4H': 14400000, '1D': 86400000, '1W': 604800000,
+        '1M': 2592000000, '1Y': 31536000000
       };
       const BINANCE_TF = {
-        '1m': '1m', '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h', '1D': '1d', '1W': '1w'
+        '1m': '1m', '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h', '1D': '1d', '1W': '1w', '1M': '1M', '1Y': '1M'
       };
 
       const MARKET_LABELS = {
@@ -1620,7 +1606,7 @@
       /* Exchange candles. Every price shown for a connected market comes from its API. */
       const UPBIT_TF = {
         '1m': 'minutes/1', '5m': 'minutes/5', '15m': 'minutes/15',
-        '1H': 'minutes/60', '4H': 'minutes/240', '1D': 'days', '1W': 'weeks'
+        '1H': 'minutes/60', '4H': 'minutes/240', '1D': 'days', '1W': 'weeks', '1M': 'months', '1Y': 'months'
       };
       let nextUpbitRequest = 0;
       let candleRequest;
@@ -1808,6 +1794,18 @@
         }
       }
 
+      // 월봉을 해마다 한 봉으로 묶음 (UTC 기준 연도)
+      function groupByYear(candles) {
+        const years = new Map();
+        for (const c of candles) {
+          const year = new Date(c.time).getUTCFullYear();
+          const y = years.get(year);
+          if (!y) years.set(year, { ...c });
+          else { y.high = Math.max(y.high, c.high); y.low = Math.min(y.low, c.low); y.close = c.close; y.volume += c.volume; }
+        }
+        return [...years.values()];
+      }
+
       function setSource(status, meta) {
         state.sourceStatus = status;
         const el = document.getElementById('dataSourceBadge');
@@ -1845,15 +1843,17 @@
         const isUpbit = meta.cat === 'UPBIT';
         const relay = relaySymbol(meta);
         const market = encodeURIComponent(meta.apiSymbol);
+        const recent = refresh && tf !== '1Y';
         const url = isUpbit
-          ? UPBIT_HOST + '/candles/' + UPBIT_TF[tf] + '?market=' + market + '&count=' + (refresh ? 4 : 200)
-          : BINANCE_HOST[meta.cat] + '/klines?symbol=' + market + '&interval=' + BINANCE_TF[tf] + '&limit=' + (refresh ? 4 : 500);
+          ? UPBIT_HOST + '/candles/' + UPBIT_TF[tf] + '?market=' + market + '&count=' + (recent ? 4 : 200)
+          : BINANCE_HOST[meta.cat] + '/klines?symbol=' + market + '&interval=' + BINANCE_TF[tf] + '&limit=' + (recent ? 4 : 500);
         try {
           const raw = relay
             ? (await relayFetch({ action: 'candles', symbol: relay, tf, refresh }, controller.signal)).candles
             : await marketFetch(url, controller.signal);
           if (controller !== candleRequest || controller.signal.aborted) return;
           let incoming = readExchangeCandles(raw, isUpbit);
+          if (tf === '1Y' && !relay) incoming = groupByYear(incoming);
           if (!incoming.length) throw new Error('캔들 없음');
           if (refresh) {
             const old = state.candles;
@@ -2146,6 +2146,8 @@
         const d = new Date(ts);
         const pad = n => String(n).padStart(2, '0');
         const mm = pad(d.getMonth() + 1), dd = pad(d.getDate()), hh = pad(d.getHours()), mi = pad(d.getMinutes());
+        if (state.timeframe === '1Y') return String(d.getFullYear());
+        if (state.timeframe === '1M') return includeYear ? `${d.getFullYear()}-${mm}` : `${d.getFullYear()}/${mm}`;
         if (state.timeframe === '1D' || state.timeframe === '1W') {
           return includeYear ? `${d.getFullYear()}-${mm}-${dd}` : `${mm}/${dd}`;
         }
@@ -2991,7 +2993,7 @@
             ctx.font = '600 10px Pretendard, sans-serif';
             ctx.fillText(formatPrice(last.close), chartW + 5, lastY - 1);
             ctx.font = '9px Pretendard, sans-serif';
-            ctx.fillText(`${mins}:${secs}`, chartW + 5, lastY + 11);
+            ctx.fillText(stepMs > TF_MS['1W'] ? `${Math.ceil(remSec / 86400)}일` : `${mins}:${secs}`, chartW + 5, lastY + 11);
           }
         }
       }
@@ -4488,26 +4490,22 @@
       };
 
       // Theme, AutoFit & Scale Settings
+      // 브라우저가 설치 창을 줄 때만 버튼을 보이고, 누르면 바로 설치 창을 띄움
+      const homeButton = document.getElementById('btnHomeShortcut');
       let homeInstallPrompt = null;
       window.addEventListener('beforeinstallprompt', event => {
         event.preventDefault();
         homeInstallPrompt = event;
+        homeButton.hidden = false;
       });
-      window.addEventListener('appinstalled', () => { homeInstallPrompt = null; });
-
-      const homeShortcutHelp = document.getElementById('homeShortcutHelp');
-      document.getElementById('btnHomeShortcut').onclick = async () => {
-        if (homeInstallPrompt) {
-          const prompt = homeInstallPrompt;
-          homeInstallPrompt = null;
-          try {
-            await prompt.prompt();
-            return;
-          } catch {}
-        }
-        document.getElementById('localShortcutHint').hidden = /^https?:$/.test(window.location.protocol);
-        homeShortcutHelp.showModal();
+      window.addEventListener('appinstalled', () => { homeInstallPrompt = null; homeButton.hidden = true; });
+      homeButton.onclick = async () => {
+        const prompt = homeInstallPrompt;
+        homeInstallPrompt = null;
+        homeButton.hidden = true;
+        await prompt?.prompt().catch(() => {});
       };
+      if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
       document.getElementById('btnThemeToggle').onclick = () => applyTheme(state.theme === 'light' ? 'dark' : 'light');
       document.getElementById('btnScalePercent').onclick = () => { state.percentScale = !state.percentScale; updateScaleButtons(); scheduleRender(); };
@@ -4584,7 +4582,6 @@
       window.addEventListener('keydown', (e) => {
         const isTyping = ['input', 'textarea'].includes((e.target.tagName || '').toLowerCase());
         if (e.key === 'Escape') {
-          if (homeShortcutHelp.open) return;
           const menu = cornerPopups.find(item => !item.popup.hidden);
           if (menu) {
             setCornerPopup(menu, false);
@@ -4594,7 +4591,7 @@
           document.getElementById('modalConfirmClear').classList.add('hidden');
           state.selectedDrawingId = null; updateDrawingStyleBar(); setActiveTool('crosshair'); return;
         }
-        if (isTyping || e.target.isContentEditable || homeShortcutHelp.open) return;
+        if (isTyping || e.target.isContentEditable) return;
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
           if (!document.getElementById('btnUndoDrawing').disabled) {
             e.preventDefault();
