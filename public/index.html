@@ -2405,7 +2405,7 @@
       // 캔들 몸통 폭. 축소할수록 3단계로 좁아져 캔들끼리 붙지 않고 간격이 벌어짐 (화면 픽셀에 맞춤)
       function candleBodyWidth() {
         const s = state.barSpacing;
-        const ratio = s >= 6 ? 0.72 : s >= 3.5 ? 0.5 : 0.3;
+        const ratio = s >= 4 ? 0.72 : s >= 2.5 ? 0.5 : 0.3; // 분기점: 봉 간격 4px, 2.5px (전에는 6px, 3.5px)
         const dpr = window.devicePixelRatio || 1;
         return Math.max(1, Math.round(s * ratio * dpr) / dpr);
       }
