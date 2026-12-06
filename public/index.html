@@ -3082,6 +3082,11 @@
               for (const property of LEGEND_CAPTURE_STYLES) {
                 copiedNodes[i].style.setProperty(property, style.getPropertyValue(property));
               }
+              // 화면에서 한 줄이면 이미지에서도 한 줄로 (글자 폭이 소수점만큼 달라 마지막 항목이 줄바꿈되며 잘리지 않게)
+              if (style.flexWrap === 'wrap') {
+                const rows = [...original.children].map(c => c.getBoundingClientRect()).filter(r => r.width && r.height);
+                if (rows.length && Math.max(...rows.map(r => r.top)) < Math.min(...rows.map(r => r.bottom))) copiedNodes[i].style.flexWrap = 'nowrap';
+              }
             }
             const rect = part.getBoundingClientRect();
             Object.assign(copy.style, {
@@ -3114,6 +3119,7 @@
         return { markup: new XMLSerializer().serializeToString(container), x, y, width, height, textRuns, backgrounds };
       }
 
+      let legendFontCss = null;
       async function paintCapturedLegend(target, legend, scale) {
         if (!legend || legend.width < 1 || legend.height < 1) return;
         const { markup, x, y, width, height, textRuns, backgrounds } = legend;
@@ -3121,7 +3127,10 @@
         layer.width = Math.ceil(width * scale);
         layer.height = Math.ceil(height * scale);
         try {
-          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${layer.width}" height="${layer.height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><foreignObject width="${width}" height="${height}">${markup}</foreignObject></svg>`;
+          // 페이지에 넣어 둔 Pretendard를 이미지 안에도 넣어야 화면과 같은 글꼴·줄맞춤으로 그려짐
+          legendFontCss ??= [...document.styleSheets].flatMap(sheet => { try { return [...sheet.cssRules]; } catch { return []; } })
+            .filter(rule => rule instanceof CSSFontFaceRule).map(rule => rule.cssText).join('');
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${layer.width}" height="${layer.height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><style>${legendFontCss}</style><foreignObject width="${width}" height="${height}">${markup}</foreignObject></svg>`;
           const img = new Image();
           await new Promise((resolve, reject) => {
             img.onload = resolve;
