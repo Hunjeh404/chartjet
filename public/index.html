@@ -787,6 +787,8 @@
     .symbol-search-star.starred { color: var(--accent); }
     /* 작도 선 색 고르기 */
     #drawingColorBtn { width: 28px; height: 24px; margin-left: 4px; }
+    #drawingTextColorBtn { width: 28px; height: 24px; }
+    #drawingTextColorSwatch { width: 18px; height: 16px; border-radius: 3px; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: inset 0 0 0 1px #00000026; }
     #drawingColorSwatch { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px #00000026, 0 0 0 2px var(--bg-panel), 0 0 0 3px var(--border-color); }
     #drawingStyleBar, #drawingHint { z-index: 25; }
     /* 작도 도구를 켠 동안 차트 위 범례가 터치를 가로채지 않게 */
@@ -1164,6 +1166,7 @@
         <output id="drawingTransparencyValue" for="drawingTransparency">0%</output>
       </div>
       <button type="button" id="drawingColorBtn" class="tv-btn" title="선 색" aria-label="선 색" aria-haspopup="dialog" aria-expanded="false"><span id="drawingColorSwatch"></span></button>
+      <button type="button" id="drawingTextColorBtn" class="tv-btn hidden" title="글자 색" aria-label="글자 색" aria-haspopup="dialog" aria-expanded="false"><span id="drawingTextColorSwatch">가</span></button>
       <div id="drawingLineStyles" role="group" aria-label="선 종류">
         <button type="button" data-line-style="solid" class="tv-btn" aria-label="실선" title="실선" aria-pressed="true"><span></span></button>
         <button type="button" data-line-style="dashed" class="tv-btn" aria-label="파선" title="파선" aria-pressed="false"><span></span></button>
@@ -2445,7 +2448,13 @@
         return HEX6.test(c) ? c : theme.retracementStrong;
       }
 
-      const DRAWING_STYLE_KEYS = ['color', 'lineStyle', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
+      // 메모 글자 색: 고른 적 없으면 가격표 글자색
+      function memoTextColor(d, theme = C()) {
+        const c = d.textColor || '';
+        if (c.startsWith('theme:') && HEX6.test(theme[c.slice(6)] || '')) return theme[c.slice(6)];
+        return HEX6.test(c) ? c : theme.priceTagText;
+      }
+      const DRAWING_STYLE_KEYS = ['color', 'textColor', 'lineStyle', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
       const drawingStyles = loadJson('cj_drawing_styles', {});
       // 고른 작도의 모양을 그 도구의 마지막 설정으로 기억
       function rememberDrawingStyle() {
@@ -3637,7 +3646,7 @@
           ctx.lineTo(b.x + b.tail, b.top + b.h); ctx.lineTo(b.x, b.y); ctx.lineTo(b.x - b.tail, b.top + b.h);
           ctx.lineTo(b.left, b.top + b.h); ctx.closePath();
           ctx.fillStyle = strokeColor; ctx.fill();
-          ctx.fillStyle = theme.priceTagText; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = memoTextColor(d, theme); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(memoText(d), b.x, b.top + b.h / 2 + 0.5);
         } else if (d.type === 'measure' && d.points.length === 2) {
           const x1 = indexToX(d.points[0].index), y1 = priceToY(d.points[0].price, pane, range);
@@ -4740,9 +4749,9 @@
             state.draftDrawing.points[state.draftDrawing.points.length - 1] = pt;
             const finalized = { ...state.draftDrawing, id: Date.now() + '' };
             if (finalized.type === 'curve') {
-              // 처음 제어점: 선분 중점에서 수직(법선) 방향으로 선분 길이의 25% (화면 좌표, 왼→오로 그리면 위로 볼록) → 통과점은 그 절반 자리
+              // 처음 제어점: 선분 중점에서 수직(법선) 방향으로 선분 길이의 25% (화면 좌표, 왼→오로 그리면 아래로, 오→왼이면 위로 휨) → 통과점은 그 절반 자리
               const { a, b } = curveScreenPoints(finalized, mainPane, range);
-              const m = [(a[0] + b[0]) / 2 + 0.125 * (b[1] - a[1]), (a[1] + b[1]) / 2 - 0.125 * (b[0] - a[0])];
+              const m = [(a[0] + b[0]) / 2 - 0.125 * (b[1] - a[1]), (a[1] + b[1]) / 2 + 0.125 * (b[0] - a[0])];
               finalized.points = [...finalized.points, { index: xToIndex(m[0]), price: yToPrice(m[1], mainPane, range) }];
               showToast('가운데 점을 끌어 곡률을 맞추세요.');
             }
@@ -5201,11 +5210,15 @@
         return '#' + [f(5), f(3), f(1)].map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
       }
       function selectedDrawing() { return state.drawings.find(x => x.id === state.selectedDrawingId); }
+      let colorTarget = 'color'; // 'color' = 선 색, 'textColor' = 메모 글자 색
+      const targetColor = d => (colorTarget === 'textColor' ? memoTextColor(d) : drawingColor(d));
       function setDrawingColor(value, save) {
         const d = selectedDrawing();
         if (!d) return;
-        if (value === 'theme:retracementStrong') delete d.color; else d.color = value;
+        if (colorTarget === 'textColor') d.textColor = value;
+        else if (value === 'theme:retracementStrong') delete d.color; else d.color = value;
         document.getElementById('drawingColorSwatch').style.background = drawingColor(d);
+        paintTextColorSwatch(d);
         scheduleRender();
         if (save) { saveDrawings(); renderColorSwatches(); }
       }
@@ -5213,7 +5226,7 @@
         const d = selectedDrawing();
         if (!d) return;
         const theme = C();
-        const current = d.color || 'theme:retracementStrong';
+        const current = colorTarget === 'textColor' ? (d.textColor || '') : (d.color || 'theme:retracementStrong');
         const custom = HEX6.test(current) && !DRAWING_PALETTE.includes(current.toLowerCase());
         const swatch = (value, color, label) => `<button type="button" class="cp-swatch${value === current ? ' selected' : ''}" data-color="${value}" style="background:${color}" title="${label}" aria-label="${label}"></button>`;
         document.getElementById('cpSwatches').innerHTML =
@@ -5243,7 +5256,7 @@
       }
       function syncPicker() {
         const d = selectedDrawing();
-        if (d) pickerHsv = hexToHsv(drawingColor(d));
+        if (d) pickerHsv = hexToHsv(targetColor(d));
         renderPicker();
       }
       function dragPicker(el, onMove) {
@@ -5277,7 +5290,7 @@
       function placeColorPopover() {
         if (colorPop.hidden) return;
         const host = colorPop.offsetParent.getBoundingClientRect();
-        const b = colorBtn.getBoundingClientRect();
+        const b = activeColorBtn().getBoundingClientRect();
         const w = colorPop.offsetWidth, h = colorPop.offsetHeight;
         const left = Math.max(6, Math.min(host.width - w - 6, b.left + b.width / 2 - w / 2 - host.left));
         let top = b.top - host.top - h - 8;
@@ -5285,9 +5298,18 @@
         colorPop.style.left = left + 'px';
         colorPop.style.top = Math.max(6, top) + 'px';
       }
-      function openColorPopover() {
+      const textColorBtn = document.getElementById('drawingTextColorBtn');
+      const activeColorBtn = () => (colorTarget === 'textColor' ? textColorBtn : colorBtn);
+      function paintTextColorSwatch(d) {
+        const sw = document.getElementById('drawingTextColorSwatch');
+        sw.style.background = drawingColor(d);
+        sw.style.color = memoTextColor(d);
+      }
+      function openColorPopover(target = 'color') {
+        colorTarget = target;
         colorPop.hidden = false;
-        colorBtn.setAttribute('aria-expanded', 'true');
+        colorBtn.setAttribute('aria-expanded', String(target === 'color'));
+        textColorBtn.setAttribute('aria-expanded', String(target === 'textColor'));
         renderColorSwatches();
         if (!cpCustom.hidden) syncPicker();
         placeColorPopover();
@@ -5296,11 +5318,13 @@
         if (colorPop.hidden) return;
         colorPop.hidden = true;
         colorBtn.setAttribute('aria-expanded', 'false');
+        textColorBtn.setAttribute('aria-expanded', 'false');
       }
-      colorBtn.onclick = () => (colorPop.hidden ? openColorPopover() : closeColorPopover());
+      colorBtn.onclick = () => (!colorPop.hidden && colorTarget === 'color' ? closeColorPopover() : openColorPopover('color'));
+      textColorBtn.onclick = () => (!colorPop.hidden && colorTarget === 'textColor' ? closeColorPopover() : openColorPopover('textColor'));
       for (const type of ['mousedown', 'touchstart']) {
         document.addEventListener(type, e => {
-          if (!colorPop.hidden && !e.target.closest('#colorPopover, #drawingColorBtn')) closeColorPopover();
+          if (!colorPop.hidden && !e.target.closest('#colorPopover, #drawingColorBtn, #drawingTextColorBtn')) closeColorPopover();
         }, { capture: true, passive: true });
       }
       document.addEventListener('keydown', e => { if (e.key === 'Escape') closeColorPopover(); });
@@ -5318,6 +5342,8 @@
         const hasLineStyle = d.type !== 'measure' && d.type !== 'memo';
         const memoInput = document.getElementById('drawingMemoText');
         memoInput.classList.toggle('hidden', d.type !== 'memo');
+        textColorBtn.classList.toggle('hidden', d.type !== 'memo');
+        if (d.type === 'memo') paintTextColorSwatch(d);
         if (d.type === 'memo' && document.activeElement !== memoInput) memoInput.value = memoText(d);
         const selectedStyle = drawingLineStyle(d);
 
