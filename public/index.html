@@ -982,7 +982,7 @@
           <button type="button" id="wlListBtn" class="tv-btn" aria-haspopup="menu" aria-expanded="false"><span id="wlListName">기본</span><span aria-hidden="true">▾</span></button>
           <div id="wlListMenu" class="cj-popover" role="menu" hidden></div>
         </div>
-        <button type="button" id="wlSortBtn" class="tv-btn" title="정렬: 기본 → 상승률 높은 순 → 상승률 낮은 순">기본순</button>
+        <button type="button" id="wlSortBtn" class="tv-btn" title="정렬: 정렬 없음 → 상승률 높은 순 → 상승률 낮은 순">정렬 없음</button>
         <button type="button" id="wlAddGroup" class="tv-btn" title="묶음 추가">+ 묶음</button>
         <button id="btnGoToSearch" class="tv-btn wl-add-symbol">+ 종목</button>
       </div>
@@ -4047,7 +4047,7 @@
           watchRelayTimer = setInterval(run, 60000);
         }
       }
-      const WATCH_SORT_LABELS = ['기본순', '상승률 ↓', '상승률 ↑'];
+      const WATCH_SORT_LABELS = ['정렬 없음', '상승률 ↓', '상승률 ↑'];
       function updateWatchToolbar() {
         document.getElementById('wlListName').textContent = activeWatchlist().name;
         const sortBtn = document.getElementById('wlSortBtn');
@@ -4117,7 +4117,7 @@
         function begin() {
           const row = press.row;
           press = null;
-          if (state.watchSort) return showToast('기본순일 때만 순서를 바꿀 수 있습니다.');
+          if (state.watchSort) return showToast('정렬 없음일 때만 순서를 바꿀 수 있습니다.');
           drag = { row, startY: press?.y ?? row._pressY, idx: +row.dataset.wlIdx, target: null };
           row.classList.add('wl-dragging');
           navigator.vibrate?.(12);
