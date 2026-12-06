@@ -781,10 +781,32 @@
     .symbol-search-exchange { font-size: 10px; color: var(--text-secondary); }
     .symbol-search-star { width: 28px; height: 28px; font-size: 17px; flex-shrink: 0; }
     .symbol-search-star.starred { color: var(--accent); }
-    #drawingColorControl { display: flex; align-items: center; gap: 4px; margin-left: 6px; cursor: pointer; }
-    #drawingColor { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border-color); border-radius: 4px; background: none; cursor: pointer; }
-    #drawingColor::-webkit-color-swatch-wrapper { padding: 2px; }
-    #drawingColor::-webkit-color-swatch { border: none; border-radius: 2px; }
+    /* 작도 선 색 고르기 */
+    #drawingColorBtn { width: 28px; height: 24px; margin-left: 4px; }
+    #drawingColorSwatch { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px #00000026, 0 0 0 2px var(--bg-panel), 0 0 0 3px var(--border-color); }
+    #colorPopover { position: absolute; z-index: 30; width: 220px; padding: 12px; border-radius: 12px; }
+    #colorPopover[hidden] { display: none; }
+    .cp-swatches { display: grid; grid-template-columns: repeat(6, 26px); justify-content: space-between; row-gap: 8px; }
+    .cp-group-label { grid-column: 1 / -1; font-size: 10px; font-weight: 600; color: var(--text-secondary); letter-spacing: 0.02em; }
+    .cp-group-label:not(:first-child) { margin-top: 4px; }
+    .cp-swatch { position: relative; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px #00000026; transition: transform 0.1s ease; }
+    .cp-swatch:hover { transform: scale(1.12); }
+    .cp-swatch.selected::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); }
+    .cp-swatch.custom { background: conic-gradient(#f44, #fd4, #4d6, #4cf, #46f, #d4f, #f44); }
+    .cp-swatch.custom::before { content: "+"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 16px; font-weight: 700; text-shadow: 0 0 3px #0008; }
+    #cpCustom { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+    #cpCustom[hidden] { display: none; }
+    .cp-sv { position: relative; height: 118px; border-radius: 8px; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); touch-action: none; cursor: crosshair; }
+    .cp-knob { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0007, 0 1px 3px #0005; pointer-events: none; }
+    .cp-hue { position: relative; height: 12px; border-radius: 6px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); touch-action: none; cursor: pointer; }
+    .cp-hue-knob { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0007, 0 1px 3px #0005; pointer-events: none; }
+    .cp-hex-row { display: flex; align-items: center; gap: 8px; }
+    #cpPreview { width: 28px; height: 28px; border-radius: 8px; box-shadow: inset 0 0 0 1px #00000026; flex-shrink: 0; }
+    #cpHex { flex: 1; min-width: 0; padding: 5px 8px; font-size: 12px; font-variant-numeric: tabular-nums; text-transform: uppercase; }
+    /* 친구 요청 배지 */
+    .rail-badge { position: absolute; top: -3px; right: -3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; box-shadow: 0 0 0 2px var(--bg-panel); background: var(--up); color: #fff; font-size: 9px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
+    .pill-badge { display: inline-block; min-width: 14px; height: 14px; margin-left: 4px; padding: 0 4px; border-radius: 7px; background: var(--up); color: #fff; font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; }
+    .rail-badge[hidden], .pill-badge[hidden] { display: none; }
     .legend-friend { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--bg-active); color: var(--accent); font-weight: 600; white-space: nowrap; }
     .friend-section { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .friend-section h3 { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
@@ -809,6 +831,7 @@
       <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2" stroke-linecap="round"/>
       </svg>
+      <span id="friendRailBadge" class="rail-badge" hidden></span>
     </button>
 
     <!-- 2. 관심종목 목록 -->
@@ -912,7 +935,7 @@
           <button type="button" data-cat="KR" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">한국</button>
           <button type="button" data-cat="COIN" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">코인</button>
           <button type="button" data-cat="CME" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">선물</button>
-          <button type="button" data-cat="FRIEND" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">친구</button>
+          <button type="button" data-cat="FRIEND" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">친구<span id="friendPillBadge" class="pill-badge" hidden></span></button>
         </div>
         <p id="searchStatus" class="cj-text-muted text-[10px]" role="status" hidden></p>
         <div id="cmeMarketTools" hidden>
@@ -1068,7 +1091,7 @@
         <input id="drawingTransparency" type="range" min="0" max="100" step="1" value="0">
         <output id="drawingTransparencyValue" for="drawingTransparency">0%</output>
       </div>
-      <label id="drawingColorControl" title="선 색">색<input id="drawingColor" type="color" aria-label="선 색"></label>
+      <button type="button" id="drawingColorBtn" class="tv-btn" title="선 색" aria-label="선 색" aria-haspopup="dialog" aria-expanded="false"><span id="drawingColorSwatch"></span></button>
       <div id="drawingLineStyles" role="group" aria-label="선 종류">
         <button type="button" data-line-style="solid" class="tv-btn" aria-label="실선" title="실선" aria-pressed="true"><span></span></button>
         <button type="button" data-line-style="dashed" class="tv-btn" aria-label="파선" title="파선" aria-pressed="false"><span></span></button>
@@ -1087,6 +1110,14 @@
       </div>
       <div class="w-px h-4 bg-[var(--border-color)] mx-0.5"></div>
       <button id="btnStyleDelete" class="tv-btn px-2 h-6 text-[var(--up)]">삭제</button>
+    </div>
+    <div id="colorPopover" class="cj-popover" role="dialog" aria-label="선 색 고르기" hidden>
+      <div id="cpSwatches" class="cp-swatches"></div>
+      <div id="cpCustom" hidden>
+        <div id="cpSV" class="cp-sv" aria-label="채도와 밝기"><div id="cpSVKnob" class="cp-knob"></div></div>
+        <div id="cpHue" class="cp-hue" aria-label="색상"><div id="cpHueKnob" class="cp-hue-knob"></div></div>
+        <div class="cp-hex-row"><span id="cpPreview"></span><input id="cpHex" class="cj-input" maxlength="7" spellcheck="false" autocomplete="off" aria-label="색 코드" /></div>
+      </div>
     </div>
 
     <div id="timeframeSettings">
@@ -2307,6 +2338,16 @@
         for (const d of state.drawings) for (const p of d.points || []) if (Number.isFinite(p.time)) p.index = NaN;
       }
 
+      // 작도 색: 'theme:키'는 테마 색(밝게/어둡게에 맞춰 바뀜), '#rrggbb'는 직접 고른 색
+      const HEX6 = /^#[0-9a-f]{6}$/i;
+      const DRAWING_THEME_COLORS = [['retracementStrong', '기본'], ['accent', '강조'], ['up', '상승'], ['down', '하락'], ['text', '글자'], ['muted', '보조']];
+      const DRAWING_PALETTE = DEFAULT_MA_SETTINGS.map(m => m.color.toLowerCase());
+      function drawingColor(d, theme = C()) {
+        const c = d.color || '';
+        if (c.startsWith('theme:') && HEX6.test(theme[c.slice(6)] || '')) return theme[c.slice(6)];
+        return HEX6.test(c) ? c : theme.retracementStrong;
+      }
+
       const DRAWING_STYLE_KEYS = ['color', 'lineStyle', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
       const drawingStyles = loadJson('cj_drawing_styles', {});
       // 고른 작도의 모양을 그 도구의 마지막 설정으로 기억
@@ -3279,7 +3320,7 @@
       function drawSingleDrawing(d, pane, range, isSelected, isHovered) {
         const theme = C();
         const chartW = getChartWidth();
-        const strokeColor = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : theme.retracementStrong;
+        const strokeColor = drawingColor(d, theme);
         ctx.save();
         ctx.strokeStyle = strokeColor;
         ctx.fillStyle = strokeColor;
@@ -3691,10 +3732,28 @@
       let memberResults = null;
       let memberTimer = 0;
       let nickEditing = false;
+      let friendSnapshot = '';
+      let friendsLive = false;
+      function updateFriendBadge() {
+        const n = friendData?.incoming.length || 0;
+        for (const id of ['friendRailBadge', 'friendPillBadge']) {
+          const el = document.getElementById(id);
+          el.hidden = !n;
+          el.textContent = n > 9 ? '9+' : String(n);
+        }
+        document.querySelector('[data-drawer="search"]').title = '종목검색 (Symbol Search)' + (n ? ' · 받은 친구 요청 ' + n + '개' : '');
+      }
+      // 앱을 보고 있는 동안 1분마다, 다시 볼 때마다 친구 요청 확인
+      setInterval(() => { if (friendsLive && !document.hidden) loadFriends().catch(() => {}); }, 60000);
+      document.addEventListener('visibilitychange', () => { if (friendsLive && !document.hidden) loadFriends().catch(() => {}); });
       function loadFriends() {
         friendLoading ||= sb.rpc('chartjet_friends_overview').then(({ data, error }) => {
           if (error) throw error;
           friendData = data;
+          updateFriendBadge();
+          const snapshot = JSON.stringify(data);
+          if (snapshot === friendSnapshot) return;
+          friendSnapshot = snapshot;
           if (state.activeDrawer === 'search' && state.searchCat === 'FRIEND') renderFriendPanel();
           if (state.activeDrawer === 'watchlist') renderWatchlist();
         }).finally(() => { friendLoading = null; });
@@ -4560,19 +4619,133 @@
       };
       transparencyInput.onchange = saveDrawings;
 
-      const drawingColorInput = document.getElementById('drawingColor');
-      drawingColorInput.oninput = () => {
-        const d = state.drawings.find(x => x.id === state.selectedDrawingId);
+      const colorBtn = document.getElementById('drawingColorBtn');
+      const colorPop = document.getElementById('colorPopover');
+      const cpCustom = document.getElementById('cpCustom');
+      const cpSV = document.getElementById('cpSV');
+      const cpHue = document.getElementById('cpHue');
+      const cpHex = document.getElementById('cpHex');
+      let pickerHsv = [0, 0, 0.5];
+
+      function hexToHsv(hex) {
+        const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+        const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+        const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return [h * 60, max ? d / max : 0, max];
+      }
+      function hsvToHex([h, s, v]) {
+        const f = k => { const x = (k + h / 60) % 6; return v - v * s * Math.max(0, Math.min(x, 4 - x, 1)); };
+        return '#' + [f(5), f(3), f(1)].map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
+      }
+      function selectedDrawing() { return state.drawings.find(x => x.id === state.selectedDrawingId); }
+      function setDrawingColor(value, save) {
+        const d = selectedDrawing();
         if (!d) return;
-        d.color = drawingColorInput.value;
+        if (value === 'theme:retracementStrong') delete d.color; else d.color = value;
+        document.getElementById('drawingColorSwatch').style.background = drawingColor(d);
         scheduleRender();
+        if (save) { saveDrawings(); renderColorSwatches(); }
+      }
+      function renderColorSwatches() {
+        const d = selectedDrawing();
+        if (!d) return;
+        const theme = C();
+        const current = d.color || 'theme:retracementStrong';
+        const custom = HEX6.test(current) && !DRAWING_PALETTE.includes(current.toLowerCase());
+        const swatch = (value, color, label) => `<button type="button" class="cp-swatch${value === current ? ' selected' : ''}" data-color="${value}" style="background:${color}" title="${label}" aria-label="${label}"></button>`;
+        document.getElementById('cpSwatches').innerHTML =
+          '<span class="cp-group-label">테마 색</span>' + DRAWING_THEME_COLORS.map(([key, label]) => swatch('theme:' + key, theme[key], label)).join('') +
+          '<span class="cp-group-label">팔레트</span>' + DRAWING_PALETTE.map(c => swatch(c, c, c.toUpperCase())).join('') +
+          '<span class="cp-group-label">자유 선택</span>' +
+          `<button type="button" id="cpCustomToggle" class="cp-swatch custom" title="직접 고르기" aria-label="직접 고르기" aria-expanded="${!cpCustom.hidden}"></button>` +
+          (custom ? swatch(current, current, current.toUpperCase()) : '');
+        colorPop.querySelectorAll('[data-color]').forEach(btn => {
+          btn.onclick = () => { setDrawingColor(btn.dataset.color, true); if (cpCustom.hidden) closeColorPopover(); else syncPicker(); };
+        });
+        document.getElementById('cpCustomToggle').onclick = () => {
+          cpCustom.hidden = !cpCustom.hidden;
+          if (!cpCustom.hidden) syncPicker();
+          renderColorSwatches();
+          placeColorPopover();
+        };
+      }
+      function renderPicker() {
+        const hex = hsvToHex(pickerHsv);
+        cpSV.style.backgroundColor = hsvToHex([pickerHsv[0], 1, 1]);
+        document.getElementById('cpSVKnob').style.left = pickerHsv[1] * 100 + '%';
+        document.getElementById('cpSVKnob').style.top = (1 - pickerHsv[2]) * 100 + '%';
+        document.getElementById('cpHueKnob').style.left = pickerHsv[0] / 360 * 100 + '%';
+        document.getElementById('cpPreview').style.background = hex;
+        if (document.activeElement !== cpHex) cpHex.value = hex.toUpperCase();
+      }
+      function syncPicker() {
+        const d = selectedDrawing();
+        if (d) pickerHsv = hexToHsv(drawingColor(d));
+        renderPicker();
+      }
+      function dragPicker(el, onMove) {
+        el.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          el.setPointerCapture(e.pointerId);
+          const move = ev => {
+            const r = el.getBoundingClientRect();
+            onMove(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)));
+            renderPicker();
+            setDrawingColor(hsvToHex(pickerHsv), false);
+          };
+          move(e);
+          el.onpointermove = move;
+          el.onlostpointercapture = () => { el.onpointermove = null; saveDrawings(); renderColorSwatches(); };
+        });
+      }
+      dragPicker(cpSV, (x, y) => { pickerHsv[1] = x; pickerHsv[2] = 1 - y; });
+      dragPicker(cpHue, x => { pickerHsv[0] = Math.min(359.9, x * 360); });
+      cpHex.onchange = () => {
+        let v = cpHex.value.trim().replace(/^#?/, '#');
+        if (/^#[0-9a-f]{3}$/i.test(v)) v = '#' + [...v.slice(1)].map(c => c + c).join('');
+        if (!HEX6.test(v)) { renderPicker(); return showToast('색 코드는 #RRGGBB 형식입니다.'); }
+        pickerHsv = hexToHsv(v.toLowerCase());
+        renderPicker();
+        setDrawingColor(v.toLowerCase(), true);
       };
-      drawingColorInput.onchange = saveDrawings;
+      cpHex.onkeydown = e => { if (e.key === 'Enter') cpHex.blur(); };
+      cpHex.onblur = () => cpHex.onchange();
+
+      function placeColorPopover() {
+        if (colorPop.hidden) return;
+        const host = colorPop.offsetParent.getBoundingClientRect();
+        const b = colorBtn.getBoundingClientRect();
+        const w = colorPop.offsetWidth, h = colorPop.offsetHeight;
+        const left = Math.max(6, Math.min(host.width - w - 6, b.left + b.width / 2 - w / 2 - host.left));
+        let top = b.top - host.top - h - 8;
+        if (top < 6) top = Math.min(host.height - h - 6, b.bottom - host.top + 8);
+        colorPop.style.left = left + 'px';
+        colorPop.style.top = Math.max(6, top) + 'px';
+      }
+      function openColorPopover() {
+        colorPop.hidden = false;
+        colorBtn.setAttribute('aria-expanded', 'true');
+        renderColorSwatches();
+        if (!cpCustom.hidden) syncPicker();
+        placeColorPopover();
+      }
+      function closeColorPopover() {
+        if (colorPop.hidden) return;
+        colorPop.hidden = true;
+        colorBtn.setAttribute('aria-expanded', 'false');
+      }
+      colorBtn.onclick = () => (colorPop.hidden ? openColorPopover() : closeColorPopover());
+      for (const type of ['mousedown', 'touchstart']) {
+        document.addEventListener(type, e => {
+          if (!colorPop.hidden && !e.target.closest('#colorPopover, #drawingColorBtn')) closeColorPopover();
+        }, { capture: true, passive: true });
+      }
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeColorPopover(); });
 
       function updateDrawingStyleBar() {
         const bar = drawingStyleBar;
         const d = state.drawings.find(x => x.id === state.selectedDrawingId);
-        if (!d) { bar.classList.add('hidden'); bar.classList.remove('flex'); return; }
+        if (!d) { bar.classList.add('hidden'); bar.classList.remove('flex'); closeColorPopover(); return; }
         bar.classList.remove('hidden'); bar.classList.add('flex');
         const names = { trendline: '추세선', hline: '수평선', channel: '평행 채널', fib: '피보나치 되돌림', fibchannel: '피보나치 채널', measure: '측정' };
         document.getElementById('styleBarTitle').textContent = names[d.type] || '드로잉';
@@ -4590,7 +4763,8 @@
         });
 
         updateDrawingTransparency(d);
-        drawingColorInput.value = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : C().retracementStrong;
+        document.getElementById('drawingColorSwatch').style.background = drawingColor(d);
+        if (!colorPop.hidden) { renderColorSwatches(); if (!cpCustom.hidden) syncPicker(); placeColorPopover(); }
         document.getElementById('extendGroup').classList.toggle('hidden', !canExtend);
         document.getElementById('btnStyleFill').classList.toggle('hidden', !canFill);
         document.getElementById('fibExtraLevelsGroup').classList.toggle('hidden', !isFibCh);
@@ -4606,6 +4780,7 @@
           });
         }
         if (styleBarPosition) placeDrawingStyleBar(styleBarPosition);
+        placeColorPopover();
       }
 
       function resetChartZoom() {
@@ -5098,6 +5273,7 @@
           showGate('저장된 내용을 불러오는 중입니다.');
           if (await loadAccountState(data.session.user.id)) return;
           gate.hidden = true;
+          friendsLive = true;
           loadFriends().catch(() => {});
           if (relaySymbol(getSymbolMeta(state.symbol))) loadSymbolData(state.symbol, state.timeframe);
         } catch (error) {
