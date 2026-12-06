@@ -98,6 +98,24 @@ async function candles(symbol: string, tf: string, refresh: boolean) {
   return rows;
 }
 
+// 관심종목 목록용 현재가·전일 종가 (종목마다 30초 보관)
+const quoteCache = new Map<string, { at: number; data: number[] }>();
+async function quote(symbol: string) {
+  const hit = quoteCache.get(symbol);
+  if (hit && Date.now() - hit.at < 30000) return hit.data;
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?interval=1d&range=1d';
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('yahoo ' + res.status);
+  const meta = (await res.json())?.chart?.result?.[0]?.meta;
+  const price = meta?.regularMarketPrice, prev = meta?.chartPreviousClose ?? meta?.previousClose;
+  if (!(price > 0) || !(prev > 0)) throw new Error('no quote');
+  const data = [price, prev];
+  quoteCache.set(symbol, { at: Date.now(), data });
+  return data;
+}
+
+const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9.=^-]{0,24}$/;
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   try {
@@ -106,8 +124,14 @@ Deno.serve(async req => {
     if (!me) return json({ error: 'login' }, 401);
     if (!me.allowed) return json({ error: 'forbidden', email: me.email }, 403);
     if (body.action === 'check') return json({ allowed: true, email: me.email });
+    if (body.action === 'quotes') {
+      const list = [...new Set((Array.isArray(body.symbols) ? body.symbols : []).map(String).filter(s => SYMBOL_RE.test(s)))].slice(0, 60);
+      const quotes: Record<string, number[]> = {};
+      await Promise.all(list.map(async s => { try { quotes[s] = await quote(s); } catch { /* 빠진 종목은 화면에서 '–' */ } }));
+      return json({ quotes });
+    }
     const symbol = String(body.symbol || '');
-    if (!/^[A-Z0-9^][A-Z0-9.=^-]{0,24}$/.test(symbol) || !TF[body.tf]) return json({ error: 'bad request' }, 400);
+    if (!SYMBOL_RE.test(symbol) || !TF[body.tf]) return json({ error: 'bad request' }, 400);
     return json({ candles: await candles(symbol, body.tf, !!body.refresh) });
   } catch (e) {
     return json({ error: String(e) }, 502);

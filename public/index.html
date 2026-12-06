@@ -3555,6 +3555,7 @@
           return;
         }
         state.activeDrawer = tab;
+        if (tab !== 'watchlist') stopWatchlistQuotes();
         drawer.classList.remove('hidden');
         drawer.classList.add('flex');
 
@@ -3583,6 +3584,7 @@
 
       function closeDrawer() {
         state.activeDrawer = null;
+        stopWatchlistQuotes();
         const drawer = document.getElementById('leftDrawer');
         drawer.classList.add('hidden');
         drawer.classList.remove('flex');
@@ -3903,8 +3905,102 @@
         }
       };
 
+      // 관심종목 시세: 목록을 연 동안만 받음. 코인은 거래소 웹소켓(실시간, 우리 서버 안 거침),
+      // 주식·지수·CME는 서버에서 한 번에 묶어 열 때 + 1분마다
+      const watchQuotes = Object.create(null);
+      let watchSockets = [];
+      let watchRelayTimer = 0;
+      let watchKey = '';
+      let watchPaint = 0;
+      function watchlistQuoteText(base) {
+        const d = watchQuotes[base] || state.watchlistPrices[base];
+        if (!d) return { price: '–', pct: '–', cls: '' };
+        const decimals = getSymbolMeta(base).decimals;
+        const diff = d.price - d.prevClose;
+        const pct = (diff / (d.prevClose || 1)) * 100;
+        return {
+          price: d.price.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }),
+          pct: (diff >= 0 ? '+' : '') + pct.toFixed(2) + '%',
+          cls: diff >= 0 ? 'text-up' : 'text-down'
+        };
+      }
+      function setWatchQuote(symbol, price, prevClose) {
+        if (!(price > 0) || !(prevClose > 0)) return;
+        watchQuotes[symbol] = { price, prevClose };
+        watchPaint ||= requestAnimationFrame(() => {
+          watchPaint = 0;
+          for (const el of document.querySelectorAll('[data-wl-price],[data-wl-pct]')) {
+            const q = watchlistQuoteText(el.dataset.wlPrice || el.dataset.wlPct);
+            el.textContent = el.dataset.wlPrice ? q.price : q.pct;
+            el.classList.toggle('text-up', q.cls === 'text-up');
+            el.classList.toggle('text-down', q.cls === 'text-down');
+          }
+        });
+      }
+      function openQuoteSocket(url, subscribe, onMessage) {
+        const entry = { ws: null, retry: 0, closed: false };
+        const connect = () => {
+          const ws = new WebSocket(url);
+          entry.ws = ws;
+          ws.binaryType = 'arraybuffer';
+          ws.onopen = () => { if (subscribe) ws.send(subscribe); };
+          ws.onmessage = e => {
+            try { onMessage(JSON.parse(typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data))); } catch { /* 모르는 메시지 무시 */ }
+          };
+          // 끊기면 11초 뒤 다시 (업비트는 브라우저 연결을 10초에 한 번만 받음)
+          ws.onclose = () => { if (!entry.closed) entry.retry = setTimeout(connect, 11000); };
+        };
+        connect();
+        watchSockets.push(entry);
+      }
+      function stopWatchlistQuotes() {
+        for (const entry of watchSockets) { entry.closed = true; clearTimeout(entry.retry); entry.ws?.close(); }
+        watchSockets = [];
+        clearInterval(watchRelayTimer);
+        watchRelayTimer = 0;
+        watchKey = '';
+      }
+      function startWatchlistQuotes() {
+        const metas = [...new Set(state.watchlist.map(s => parseFriendEntry(s)?.symbol || s))].map(getSymbolMeta);
+        const key = metas.map(m => m.symbol).join(',');
+        if (key === watchKey && (watchSockets.length || watchRelayTimer)) return;
+        stopWatchlistQuotes();
+        watchKey = key;
+        const binance = (url, list) => {
+          if (!list.length) return;
+          openQuoteSocket(url + list.map(m => m.apiSymbol.toLowerCase() + '@miniTicker').join('/'), null, msg => {
+            const d = msg.data, m = d && list.find(x => x.apiSymbol === d.s);
+            if (m) setWatchQuote(m.symbol, +d.c, +d.o);
+          });
+        };
+        binance('wss://data-stream.binance.vision/stream?streams=', metas.filter(m => m.cat === 'SPOT'));
+        binance('wss://fstream.binance.com/stream?streams=', metas.filter(m => m.cat === 'FUTURES'));
+        const upbit = metas.filter(m => m.cat === 'UPBIT');
+        if (upbit.length) {
+          openQuoteSocket('wss://api.upbit.com/websocket/v1',
+            JSON.stringify([{ ticket: 'chartjet-' + Date.now() }, { type: 'ticker', codes: upbit.map(m => m.apiSymbol) }]),
+            d => { const m = upbit.find(x => x.apiSymbol === d.code); if (m) setWatchQuote(m.symbol, d.trade_price, d.prev_closing_price); });
+        }
+        const relayed = metas.filter(m => relaySymbol(m));
+        if (relayed.length) {
+          const run = async () => {
+            try {
+              const { quotes } = await relayFetch({ action: 'quotes', symbols: relayed.map(relaySymbol) });
+              for (const m of relayed) { const q = quotes?.[relaySymbol(m)]; if (q) setWatchQuote(m.symbol, q[0], q[1]); }
+            } catch { /* 다음 차례에 다시 */ }
+          };
+          run();
+          watchRelayTimer = setInterval(run, 60000);
+        }
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stopWatchlistQuotes();
+        else if (state.activeDrawer === 'watchlist') startWatchlistQuotes();
+      });
+
       function renderWatchlist() {
         const el = document.getElementById('watchlistList');
+        if (state.activeDrawer === 'watchlist' && !document.hidden) startWatchlistQuotes();
         if (!state.watchlist.length) {
           el.innerHTML = `<div class="p-5 text-center cj-text-muted text-xs">관심종목이 비어 있습니다.</div>`;
           return;
@@ -3913,13 +4009,10 @@
           const friend = parseFriendEntry(sym);
           const base = friend ? friend.symbol : sym;
           const meta = getSymbolMeta(base);
-          const d = state.watchlistPrices[base];
-          const diff = d ? d.price - d.prevClose : 0;
-          const pct = d ? (diff / (d.prevClose || 1)) * 100 : 0;
+          const q = watchlistQuoteText(base);
           const ticker = escapeMarketText(meta.ticker || base);
           const symbol = escapeMarketText(sym);
           const description = escapeMarketText(meta.name + ' · ' + meta.exchange);
-          const isUp = diff >= 0;
           const isCurrent = base === state.symbol && (friend ? state.friendView?.uid === friend.uid : !state.friendView);
           return `
             <div data-wl-sym="${symbol}" class="group grid grid-cols-12 items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--bg-hover)] transition ${isCurrent ? 'bg-[var(--bg-active)] border-l-2 border-[var(--accent)]' : ''}">
@@ -3927,11 +4020,9 @@
                 <div class="font-bold cj-text-strong text-xs truncate" title="${description}">${escapeMarketText(displayName(meta) + (friend ? ' · ' + friendName(friend.uid) : ''))}</div>
                 <div class="text-[10px] cj-text-muted truncate">${ticker} · ${escapeMarketText(meta.exchange)}</div>
               </div>
-              <div class="col-span-4 text-right font-mono text-[11px] ${isUp ? 'text-up' : 'text-down'}">
-                ${d ? d.price.toLocaleString('en-US', { minimumFractionDigits: meta.decimals, maximumFractionDigits: meta.decimals }) : '–'}
-              </div>
+              <div data-wl-price="${escapeMarketText(base)}" class="col-span-4 text-right font-mono text-[11px] ${q.cls}">${q.price}</div>
               <div class="col-span-3 flex items-center justify-end gap-1">
-                <span class="font-mono text-[10px] font-medium ${isUp ? 'text-up' : 'text-down'}">${d ? (isUp ? '+' : '') + pct.toFixed(2) + '%' : '–'}</span>
+                <span data-wl-pct="${escapeMarketText(base)}" class="font-mono text-[10px] font-medium ${q.cls}">${q.pct}</span>
                 <button data-wl-del="${symbol}" class="hidden group-hover:inline-flex cj-text-muted hover:text-[var(--up)] text-[11px] px-0.5" title="삭제"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
               </div>
             </div>
