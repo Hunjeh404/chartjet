@@ -653,6 +653,14 @@
       cursor: default;
     }
     #scaleSettingsPopup[hidden] { display: none; }
+    #extremeMenu { position: absolute; z-index: 32; width: 176px; padding: 4px; border-radius: 8px; cursor: default; }
+    #extremeMenu[hidden] { display: none; }
+    #extremeMenu .tv-btn { display: flex; width: 100%; min-height: 34px; justify-content: flex-start; align-items: center; gap: 6px; padding: 5px 9px; font-size: 12px; text-align: left; }
+    #extremeMenu .em-sub { margin-left: auto; font-size: 11px; color: var(--text-secondary); }
+    #extremeMenu .em-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; max-height: min(332px, calc(100vh - 90px)); overflow: auto; }
+    #extremeMenu .em-grid .tv-btn { flex-direction: column; justify-content: center; gap: 2px; min-height: 64px; padding: 4px 2px; font-size: 10px; text-align: center; }
+    #extremeMenu .em-grid img { height: 34px; width: auto; }
+    #extremeMenu .em-grid .tv-btn.active { box-shadow: inset 0 0 0 1.5px var(--accent); }
     #scaleSettingsPopup .tv-btn {
       position: relative;
       display: flex;
@@ -1228,11 +1236,13 @@
         </svg>
       </button>
       </div>
+      <div id="extremeMenu" class="cj-popover" role="menu" aria-label="고점·저점 표시 설정" hidden></div>
       <div id="scaleSettingsPopup" class="cj-popover" role="group" aria-label="가격 축 설정" hidden>
         <button id="btnScalePercent" type="button" class="tv-btn" aria-pressed="false">퍼센트 (%)</button>
         <button id="btnScaleLog" type="button" class="tv-btn active" aria-pressed="true">로그 (log)</button>
         <button id="btnScaleAuto" type="button" class="tv-btn active" aria-pressed="true">자동 (auto)</button>
         <button id="btnScaleInvert" type="button" class="tv-btn" aria-pressed="false">반전</button>
+        <button id="btnExtremes" type="button" class="tv-btn active" aria-pressed="true">고점·저점</button>
       </div>
     </div>
     </div>
@@ -2722,9 +2732,20 @@
       for (const image of Object.values(extremeMascots)) image.onload = scheduleRender;
       extremeMascots.high.src = 'data:image/webp;base64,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';
       extremeMascots.low.src = 'data:image/webp;base64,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';
-      const extremeMascotsReady = Promise.all(
-        Object.values(extremeMascots).map(image => image.decode?.().catch(() => {}))
-      );
+      // 고점·저점 표시 설정과 캐릭터 (훈제는 페이지에 들어 있고, 나머지는 mascots/ 폴더의 그림)
+      const MASCOTS = [['hunje', '훈제'], ['poodle', '초코푸들'], ['siamese', '샴고양이'], ['calico', '삼색고양이'], ['lioness', '암사자'], ['lion', '사자'],
+        ['otter', '수달'], ['whitecat', '흰고양이'], ['bear', '곰'], ['tiger', '호랑이'], ['puppy', '강아지'], ['penguin', '펭귄'], ['rabbit', '토끼']];
+      const HUNJE_SRC = { high: extremeMascots.high.src, low: extremeMascots.low.src };
+      const mascotSrc = (id, part) => (id === 'hunje' ? HUNJE_SRC[part] : `mascots/${id}-${part}.webp`);
+      const extremeSettings = { show: true, mascot: true, price: true, character: 'hunje', ...loadJson('cj_extremes', {}) };
+      if (!MASCOTS.some(([id]) => id === extremeSettings.character)) extremeSettings.character = 'hunje';
+      let extremeMascotsReady;
+      function useMascot(id) {
+        for (const part of ['high', 'low']) extremeMascots[part].src = mascotSrc(id, part);
+        extremeMascotsReady = Promise.all(Object.values(extremeMascots).map(image => image.decode?.().catch(() => {})));
+      }
+      useMascot(extremeSettings.character);
+      let extremeHits = []; // 화면에 그린 가격·캐릭터 자리 (눌러서 설정 열기)
       let renderScheduled = false;
 
       function scheduleRender() {
@@ -2963,6 +2984,9 @@
 
       function drawPriceExtremes(pane, chartW, range, startIdx, endIdx) {
         const [highest, lowest] = findPriceExtremes(chartW, startIdx, endIdx);
+        const onScreen = ctx.canvas === canvas;
+        if (onScreen) extremeHits = [];
+        if (!extremeSettings.show) return;
         const points = [[highest, true], [lowest, false]].flatMap(([point, high]) => {
           if (!point) return [];
           const y = priceToY(point.price, pane, range);
@@ -2981,7 +3005,7 @@
         ctx.textBaseline = 'middle';
 
         // Prices stay on the same horizontal level as the tips of their wicks.
-        for (const { x, y, price, high } of points) {
+        for (const { x, y, price, high } of extremeSettings.price ? points : []) {
           const label = (high ? '고 ' : '저 ') + formatMarketPrice(price);
           const width = Math.min(chartW - 6, Math.ceil(ctx.measureText(label).width) + 2);
           const height = EXTREME_PRICE_LABEL_HEIGHT;
@@ -2992,6 +3016,7 @@
           const box = placeExtremePart(columns, nearRows, width, height, chartW, pane, occupied);
           if (!box) continue;
           occupied.push(box);
+          if (onScreen) extremeHits.push(box);
           const color = high ? theme.up : theme.down;
           drawExtremeGuide(x, y, box, color);
           ctx.save();
@@ -3005,10 +3030,11 @@
         for (const { x, y, high } of points) {
           const color = high ? theme.up : theme.down;
           const mascot = extremeMascots[high ? 'high' : 'low'];
-          if (mascot.naturalHeight) {
+          if (extremeSettings.mascot && mascot.naturalHeight) {
             const ratio = mascot.naturalWidth / mascot.naturalHeight;
             const box = placeExtremeMascot(x, y, high, ratio, chartW, pane);
             ctx.drawImage(mascot, box.x, box.y, box.width, box.height);
+            if (onScreen) extremeHits.push(box);
           }
           ctx.fillStyle = color;
           ctx.beginPath();
@@ -5070,6 +5096,8 @@
               else if (tap.area === 'price-axis') resetAutoScale();
               else fitChartToLatest();
               lastChartTap = null;
+            } else if (tap.area === 'plot' && openExtremeMenuAt(end.x, end.y)) {
+              lastChartTap = null;
             } else {
               lastChartTap = { ...end, area: tap.area, time: now };
             }
@@ -5413,7 +5441,8 @@
           ['btnScalePercent', state.percentScale],
           ['btnScaleLog', state.logScale],
           ['btnScaleAuto', state.autoScale],
-          ['btnScaleInvert', state.invertScale]
+          ['btnScaleInvert', state.invertScale],
+          ['btnExtremes', extremeSettings.show]
         ]) {
           const btn = document.getElementById(id);
           btn.classList.toggle('active', active);
@@ -5696,6 +5725,77 @@
         scheduleRender();
       };
       document.getElementById('btnScaleInvert').onclick = () => { state.invertScale = !state.invertScale; updateScaleButtons(); scheduleRender(); };
+
+      // 고점·저점 가격이나 캐릭터를 누르면 뜨는 설정 메뉴
+      const extremeMenu = document.getElementById('extremeMenu');
+      function saveExtremeSettings() {
+        safeStorage.set('cj_extremes', JSON.stringify(extremeSettings));
+        updateScaleButtons(); scheduleRender();
+      }
+      function hideExtremes() {
+        extremeSettings.show = false;
+        saveExtremeSettings(); closeExtremeMenu();
+        showToast('오른쪽 아래 설정(톱니바퀴)에서 다시 켤 수 있습니다.');
+      }
+      function renderExtremeMenu(page) {
+        const cur = MASCOTS.find(([id]) => id === extremeSettings.character);
+        extremeMenu.innerHTML = page === 'chars'
+          ? `<button type="button" class="tv-btn" data-em="back">‹ 캐릭터 변경</button><div class="em-grid">${MASCOTS.map(([id, name]) =>
+              `<button type="button" class="tv-btn${id === cur[0] ? ' active' : ''}" data-em-char="${id}"><img src="${mascotSrc(id, 'high')}" alt="">${name}</button>`).join('')}</div>`
+          : `<button type="button" class="tv-btn" data-em="off">고점·저점 표시 끄기</button>
+             <button type="button" class="tv-btn" data-em="mascot">${extremeSettings.mascot ? '캐릭터 끄기' : '캐릭터 켜기'}</button>
+             <button type="button" class="tv-btn" data-em="price">${extremeSettings.price ? '가격 끄기' : '가격 켜기'}</button>
+             <button type="button" class="tv-btn" data-em="chars">캐릭터 변경<span class="em-sub">${cur[1]} ›</span></button>`;
+        extremeMenu.querySelectorAll('[data-em]').forEach(btn => {
+          btn.onclick = () => {
+            const action = btn.dataset.em;
+            if (action === 'off') return hideExtremes();
+            if (action === 'chars' || action === 'back') return renderExtremeMenu(action === 'chars' ? 'chars' : 'main');
+            const other = action === 'mascot' ? 'price' : 'mascot';
+            // 둘 다 꺼지면 누를 곳이 없어지므로 표시 전체를 끔
+            if (extremeSettings[action] && !extremeSettings[other]) return hideExtremes();
+            extremeSettings[action] = !extremeSettings[action];
+            saveExtremeSettings(); closeExtremeMenu();
+          };
+        });
+        extremeMenu.querySelectorAll('[data-em-char]').forEach(btn => {
+          btn.onclick = () => {
+            extremeSettings.character = btn.dataset.emChar;
+            extremeSettings.mascot = true;
+            useMascot(extremeSettings.character);
+            extremeMascotsReady.then(scheduleRender);
+            saveExtremeSettings(); closeExtremeMenu();
+          };
+        });
+      }
+      function openExtremeMenuAt(x, y) {
+        if (!extremeHits.some(b => x >= b.x - 3 && x <= b.x + b.width + 3 && y >= b.y - 3 && y <= b.y + b.height + 3)) return false;
+        renderExtremeMenu('main');
+        extremeMenu.hidden = false;
+        const host = extremeMenu.offsetParent.getBoundingClientRect(), chart = canvas.getBoundingClientRect();
+        const w = extremeMenu.offsetWidth, h = 4 * 34 + 8;
+        const left = chart.left - host.left + x + 8, top = chart.top - host.top + y + 8;
+        extremeMenu.style.left = Math.max(6, Math.min(host.width - w - 6, left)) + 'px';
+        extremeMenu.style.top = Math.max(6, Math.min(host.height - Math.max(h, extremeMenu.offsetHeight) - 6, top)) + 'px';
+        return true;
+      }
+      function closeExtremeMenu() { extremeMenu.hidden = true; }
+      for (const type of ['mousedown', 'touchstart']) {
+        document.addEventListener(type, e => { if (!extremeMenu.hidden && !e.target.closest('#extremeMenu')) closeExtremeMenu(); }, { capture: true, passive: true });
+      }
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeExtremeMenu(); });
+      let mouseDownAt = null;
+      canvas.addEventListener('mousedown', e => { mouseDownAt = localPos(e.clientX, e.clientY); });
+      canvas.addEventListener('click', e => {
+        if (Date.now() - lastTouchAt < 800 || state.activeTool !== 'crosshair' || !mouseDownAt) return;
+        const p = localPos(e.clientX, e.clientY);
+        if (Math.hypot(p.x - mouseDownAt.x, p.y - mouseDownAt.y) <= 4) openExtremeMenuAt(p.x, p.y);
+      });
+      document.getElementById('btnExtremes').onclick = () => {
+        extremeSettings.show = !extremeSettings.show;
+        if (extremeSettings.show && !extremeSettings.mascot && !extremeSettings.price) extremeSettings.mascot = extremeSettings.price = true;
+        saveExtremeSettings();
+      };
 
       const timeframeSettings = {
         root: document.getElementById('timeframeSettings'),
