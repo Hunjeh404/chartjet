@@ -1960,7 +1960,7 @@
         const labels = { live: delayLabel(meta), loading: '연결 중', stale: '갱신 지연', offline: '연결 실패', lookup: '종목 검색' };
         el.textContent = labels[status];
         el.title = (MARKET_LABELS[meta.cat] || meta.exchange) + ' · ' + labels[status];
-        el.style.color = status === 'live' ? 'var(--up)' : 'var(--accent)';
+        el.style.color = status !== 'live' ? 'var(--accent)' : labels.live === '장마감' ? 'var(--text-secondary)' : 'var(--up)';
         priceMessage.hidden = status === 'live' || status === 'stale';
         retryPrice.hidden = status !== 'offline';
         priceMessageText.textContent = {
