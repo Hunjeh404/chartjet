@@ -807,6 +807,30 @@
     .rail-badge { position: absolute; top: -3px; right: -3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; box-shadow: 0 0 0 2px var(--bg-panel); background: var(--up); color: #fff; font-size: 9px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
     .pill-badge { display: inline-block; min-width: 14px; height: 14px; margin-left: 4px; padding: 0 4px; border-radius: 7px; background: var(--up); color: #fff; font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; }
     .rail-badge[hidden], .pill-badge[hidden] { display: none; }
+    /* 관심종목 목록 도구 막대·묶음·끌어 옮기기 */
+    .wl-toolbar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
+    .wl-toolbar > .tv-btn, #wlListBtn { height: 26px; padding: 0 8px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .wl-list-picker { position: relative; flex: 1; min-width: 0; }
+    #wlListBtn { max-width: 100%; gap: 4px; justify-content: flex-start; }
+    #wlListName { overflow: hidden; text-overflow: ellipsis; }
+    .wl-add-symbol { color: var(--accent); }
+    #wlSortBtn.active { color: var(--accent); }
+    #wlListMenu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 40; min-width: 180px; padding: 4px; border-radius: 10px; display: flex; flex-direction: column; }
+    #wlListMenu[hidden] { display: none; }
+    #wlListMenu button { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px; font-size: 12px; text-align: left; }
+    #wlListMenu button:hover { background: var(--bg-hover); }
+    #wlListMenu button:disabled { opacity: 0.4; cursor: default; background: none; }
+    #wlListMenu hr { border: 0; border-top: 1px solid var(--border-color); margin: 4px 2px; }
+    .wl-group { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 10px; background: var(--bg-hover); cursor: pointer; font-size: 11px; font-weight: 700; color: var(--text-strong); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .wl-group-caret { width: 10px; color: var(--text-secondary); }
+    .wl-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wl-group-count { font-size: 10px; font-weight: 500; color: var(--text-secondary); }
+    .wl-group .tv-btn { width: 22px; height: 22px; font-size: 11px; color: var(--text-secondary); }
+    .wl-group-input { flex: 1; min-width: 0; padding: 3px 6px; font-size: 12px; }
+    .wl-row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .wl-dragging { position: relative; z-index: 5; background: var(--bg-panel) !important; box-shadow: var(--shadow-popover); opacity: 0.95; transition: none !important; pointer-events: none; }
+    .wl-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+    .wl-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
     .legend-friend { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--bg-active); color: var(--accent); font-weight: 600; white-space: nowrap; }
     .friend-section { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .friend-section h3 { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
@@ -814,6 +838,7 @@
     .friend-row > .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .friend-row small { font-size: 10px; color: var(--text-secondary); }
     .friend-row .tv-btn { padding: 2px 8px; font-size: 11px; flex-shrink: 0; }
+    .friend-search-head { padding: 10px 12px 4px; font-size: 11px; font-weight: 700; color: var(--text-secondary); border-top: 1px solid var(--border-color); }
     .friend-empty { font-size: 11px; color: var(--text-secondary); }
     .symbol-search-more { width: 100%; padding: 8px; font-size: 11px; }
   </style>
@@ -949,9 +974,18 @@
 
     <!-- PANEL B: 관심종목 목록 (Watchlist) -->
     <div id="drawerWatchlist" class="hidden flex-1 flex-col min-h-0">
-      <div class="px-3 py-2 border-b cj-border flex items-center justify-between cj-surface shrink-0">
-        <span class="text-[11px] cj-text-muted">종목 / 현재가 / 등락률</span>
-        <button id="btnGoToSearch" class="text-[11px] font-semibold text-[var(--accent)] hover:underline">+ 종목 추가</button>
+      <div class="wl-toolbar border-b cj-border cj-surface shrink-0">
+        <div class="wl-list-picker">
+          <button type="button" id="wlListBtn" class="tv-btn" aria-haspopup="menu" aria-expanded="false"><span id="wlListName">기본</span><span aria-hidden="true">▾</span></button>
+          <div id="wlListMenu" class="cj-popover" role="menu" hidden></div>
+        </div>
+        <button type="button" id="wlSortBtn" class="tv-btn" title="정렬: 기본 → 상승률 높은 순 → 상승률 낮은 순">기본순</button>
+        <button type="button" id="wlAddGroup" class="tv-btn" title="묶음 추가">+ 묶음</button>
+        <button id="btnGoToSearch" class="tv-btn wl-add-symbol">+ 종목</button>
+      </div>
+      <div class="px-3 py-1 border-b cj-border flex items-center justify-between shrink-0">
+        <span class="text-[10px] cj-text-muted">종목 / 현재가 / 등락률</span>
+        <span class="text-[10px] cj-text-muted">길게 눌러 끌면 순서 이동</span>
       </div>
       <div id="watchlistList" class="flex-1 overflow-y-auto divide-y divide-[var(--border-color)]"></div>
     </div>
@@ -1602,6 +1636,16 @@
         } catch (e) { return fallback; }
       }
 
+      // 관심종목: 목록 여러 개. 항목은 종목 문자열 또는 묶음 머리 { sec, name, collapsed } (다음 머리 전까지가 그 묶음)
+      const watchlists = (() => {
+        const saved = loadJson('cj_watchlists', null);
+        if (Array.isArray(saved?.lists) && saved.lists.length) return saved;
+        return { active: 'w1', lists: [{ id: 'w1', name: '기본', items: loadJson('cj_watchlist', [...DEFAULT_WATCHLIST]) }] };
+      })();
+      function activeWatchlist() {
+        return watchlists.lists.find(l => l.id === watchlists.active) || watchlists.lists[0];
+      }
+
       const state = {
         theme: safeStorage.get('cj_theme') === 'dark' ? 'dark' : 'light',
         symbol: 'BTCUSDT',
@@ -1616,7 +1660,8 @@
         searchCat: 'ALL',
 
         // Watchlist & Presets
-        watchlist: loadJson('cj_watchlist', [...DEFAULT_WATCHLIST]),
+        watchlist: activeWatchlist().items,
+        watchSort: Number(safeStorage.get('cj_watch_sort')) || 0,
         watchlistPrices: Object.create(null),
         friendView: null,
         candleSettings: { ...DEFAULT_CANDLE_SETTINGS, ...loadJson('cj_candle_settings', {}) },
@@ -3706,6 +3751,14 @@
             el.scrollTop = oldScroll;
           };
         }
+        const rawQuery = (document.getElementById('searchInput').value || '').trim();
+        if (state.searchCat === 'ALL' && rawQuery && friendData?.friends.length) {
+          const found = friendData.friends.flatMap(f => f.charts.filter(c => friendChartMatch(getSymbolMeta(c.symbol), rawQuery)).map(c => friendChartRow(f, c)));
+          if (found.length) {
+            el.insertAdjacentHTML('beforeend', '<div class="friend-search-head">친구 작도</div>' + found.join(''));
+            bindFriendChartButtons(el, () => { const top = el.scrollTop; renderSearchResults(); el.scrollTop = top; });
+          }
+        }
         el.querySelectorAll('[data-pick-sym]').forEach(btn => {
           btn.onclick = () => {
             loadSymbolData(btn.dataset.pickSym, state.timeframe, null);
@@ -3715,9 +3768,7 @@
         el.querySelectorAll('[data-star-sym]').forEach(btn => {
           btn.onclick = () => {
             const symbol = btn.dataset.starSym;
-            if (state.watchlist.includes(symbol)) state.watchlist = state.watchlist.filter(item => item !== symbol);
-            else state.watchlist.push(symbol);
-            safeStorage.set('cj_watchlist', JSON.stringify(state.watchlist));
+            toggleWatch(symbol);
             const oldScroll = el.scrollTop;
             renderSearchResults();
             el.scrollTop = oldScroll;
@@ -3840,17 +3891,7 @@
           const name = f.nickname || '닉네임 없음';
           const charts = f.charts.map(c => ({ ...c, meta: getSymbolMeta(c.symbol) })).filter(c => friendChartMatch(c.meta, q));
           return `<div class="friend-row" style="margin-top:4px"><b class="grow">${t(name)}</b>${btn('data-fremove', f.uid, '친구 삭제')}</div>
-            ${charts.map(c => {
-              const entry = 'friend:' + f.uid + ':' + c.symbol;
-              const starred = state.watchlist.includes(entry);
-              return `<div class="symbol-search-result">
-                <button type="button" class="symbol-search-pick" data-fchart="${t(entry)}">
-                  <span class="symbol-search-heading"><b>${t(displayName(c.meta))}</b><span class="symbol-search-exchange">${t(c.meta.ticker || c.symbol)}</span></span>
-                  <span class="symbol-search-name">작도 ${c.count}개</span>
-                </button>
-                <button type="button" data-fstar="${t(entry)}" class="tv-btn symbol-search-star${starred ? ' starred' : ''}" aria-label="관심종목" aria-pressed="${starred}">${starred ? '★' : '☆'}</button>
-              </div>`;
-            }).join('') || `<p class="friend-empty">${q ? '맞는 종목이 없습니다.' : '작도한 종목이 없습니다.'}</p>`}`;
+            ${charts.map(c => friendChartRow(f, c, false)).join('') || `<p class="friend-empty">${q ? '맞는 종목이 없습니다.' : '작도한 종목이 없습니다.'}</p>`}`;
         }).join('') || '<p class="friend-empty">위 검색창에 이메일이나 닉네임을 넣어 친구를 찾으세요.</p>'}</div>`);
         el.innerHTML = parts.join('');
 
@@ -3873,6 +3914,22 @@
         el.querySelectorAll('[data-fremove]').forEach(b => {
           b.onclick = () => { if (confirm(friendName(b.dataset.fremove) + ' 님을 친구에서 삭제할까요?')) friendAction('chartjet_friend_remove', { other: b.dataset.fremove }); };
         });
+        bindFriendChartButtons(el, renderFriendPanel);
+      }
+      function friendChartRow(f, c, withName = true) {
+        const t = escapeMarketText;
+        const meta = getSymbolMeta(c.symbol);
+        const entry = 'friend:' + f.uid + ':' + c.symbol;
+        const starred = state.watchlist.includes(entry);
+        return `<div class="symbol-search-result">
+          <button type="button" class="symbol-search-pick" data-fchart="${t(entry)}">
+            <span class="symbol-search-heading"><b>${t(displayName(meta))}</b><span class="symbol-search-exchange">${t(meta.ticker || c.symbol)}</span></span>
+            <span class="symbol-search-name">${withName ? t(f.nickname || '닉네임 없음') + ' · ' : ''}작도 ${c.count}개</span>
+          </button>
+          <button type="button" data-fstar="${t(entry)}" class="tv-btn symbol-search-star${starred ? ' starred' : ''}" aria-label="관심종목" aria-pressed="${starred}">${starred ? '★' : '☆'}</button>
+        </div>`;
+      }
+      function bindFriendChartButtons(el, rerender) {
         el.querySelectorAll('[data-fchart]').forEach(b => {
           b.onclick = () => {
             const f = parseFriendEntry(b.dataset.fchart);
@@ -3881,13 +3938,7 @@
           };
         });
         el.querySelectorAll('[data-fstar]').forEach(b => {
-          b.onclick = () => {
-            const entry = b.dataset.fstar;
-            if (state.watchlist.includes(entry)) state.watchlist = state.watchlist.filter(x => x !== entry);
-            else state.watchlist.push(entry);
-            safeStorage.set('cj_watchlist', JSON.stringify(state.watchlist));
-            renderFriendPanel();
-          };
+          b.onclick = () => { toggleWatch(b.dataset.fstar); rerender(); };
         });
       }
 
@@ -3961,7 +4012,7 @@
         watchKey = '';
       }
       function startWatchlistQuotes() {
-        const metas = [...new Set(state.watchlist.map(s => parseFriendEntry(s)?.symbol || s))].map(getSymbolMeta);
+        const metas = [...new Set(state.watchlist.filter(s => typeof s === 'string').map(s => parseFriendEntry(s)?.symbol || s))].map(getSymbolMeta);
         const key = metas.map(m => m.symbol).join(',');
         if (key === watchKey && (watchSockets.length || watchRelayTimer)) return;
         stopWatchlistQuotes();
@@ -3993,19 +4044,184 @@
           watchRelayTimer = setInterval(run, 60000);
         }
       }
+      const WATCH_SORT_LABELS = ['기본순', '상승률 ↓', '상승률 ↑'];
+      function updateWatchToolbar() {
+        document.getElementById('wlListName').textContent = activeWatchlist().name;
+        const sortBtn = document.getElementById('wlSortBtn');
+        sortBtn.textContent = WATCH_SORT_LABELS[state.watchSort];
+        sortBtn.classList.toggle('active', !!state.watchSort);
+      }
+      document.getElementById('wlSortBtn').onclick = () => {
+        state.watchSort = (state.watchSort + 1) % 3;
+        safeStorage.set('cj_watch_sort', String(state.watchSort));
+        renderWatchlist();
+      };
+      document.getElementById('wlAddGroup').onclick = () => {
+        state.watchlist.push({ sec: 'g' + Date.now(), name: '', collapsed: false, editing: true });
+        renderWatchlist();
+        const list = document.getElementById('watchlistList');
+        list.scrollTop = list.scrollHeight;
+      };
+      const wlListMenu = document.getElementById('wlListMenu');
+      const wlListBtn = document.getElementById('wlListBtn');
+      function closeWatchListMenu() { wlListMenu.hidden = true; wlListBtn.setAttribute('aria-expanded', 'false'); }
+      function switchWatchlist(id) {
+        saveWatchlists();
+        watchlists.active = id;
+        state.watchlist = activeWatchlist().items;
+        saveWatchlists();
+        closeWatchListMenu();
+        renderWatchlist();
+      }
+      wlListBtn.onclick = () => {
+        if (!wlListMenu.hidden) return closeWatchListMenu();
+        const t = escapeMarketText;
+        wlListMenu.innerHTML = watchlists.lists.map(l => `<button type="button" role="menuitem" data-wl-list="${t(l.id)}"><span style="width:12px">${l.id === watchlists.active ? '✓' : ''}</span>${t(l.name)}</button>`).join('') +
+          '<hr><button type="button" role="menuitem" data-wl-act="new">＋ 새 목록</button>' +
+          '<button type="button" role="menuitem" data-wl-act="rename">✎ 이 목록 이름 바꾸기</button>' +
+          `<button type="button" role="menuitem" data-wl-act="delete"${watchlists.lists.length < 2 ? ' disabled' : ''}>✕ 이 목록 삭제</button>`;
+        wlListMenu.querySelectorAll('[data-wl-list]').forEach(b => { b.onclick = () => switchWatchlist(b.dataset.wlList); });
+        wlListMenu.querySelector('[data-wl-act="new"]').onclick = () => {
+          const name = prompt('새 목록 이름', '새 목록')?.trim();
+          if (!name) return closeWatchListMenu();
+          const id = 'w' + Date.now();
+          watchlists.lists.push({ id, name: name.slice(0, 30), items: [] });
+          switchWatchlist(id);
+        };
+        wlListMenu.querySelector('[data-wl-act="rename"]').onclick = () => {
+          const name = prompt('목록 이름', activeWatchlist().name)?.trim();
+          if (name) { activeWatchlist().name = name.slice(0, 30); saveWatchlists(); renderWatchlist(); }
+          closeWatchListMenu();
+        };
+        wlListMenu.querySelector('[data-wl-act="delete"]').onclick = () => {
+          if (watchlists.lists.length < 2 || !confirm(`'${activeWatchlist().name}' 목록을 삭제할까요?`)) return closeWatchListMenu();
+          watchlists.lists = watchlists.lists.filter(l => l.id !== watchlists.active);
+          switchWatchlist(watchlists.lists[0].id);
+        };
+        wlListMenu.hidden = false;
+        wlListBtn.setAttribute('aria-expanded', 'true');
+      };
+      for (const type of ['mousedown', 'touchstart']) {
+        document.addEventListener(type, e => { if (!wlListMenu.hidden && !e.target.closest('.wl-list-picker')) closeWatchListMenu(); }, { capture: true, passive: true });
+      }
+
+      // 길게 눌러(0.4초) 끌어서 순서 이동. 묶음 머리를 끌면 묶음째 이동
+      (() => {
+        const list = document.getElementById('watchlistList');
+        let press = null, drag = null, suppressClick = false;
+        const rows = () => [...list.querySelectorAll('[data-wl-idx]')];
+        function clearMarks() { list.querySelectorAll('.wl-drop-before, .wl-drop-after').forEach(r => r.classList.remove('wl-drop-before', 'wl-drop-after')); }
+        function begin() {
+          const row = press.row;
+          press = null;
+          if (state.watchSort) return showToast('기본순일 때만 순서를 바꿀 수 있습니다.');
+          drag = { row, startY: press?.y ?? row._pressY, idx: +row.dataset.wlIdx, target: null };
+          row.classList.add('wl-dragging');
+          navigator.vibrate?.(12);
+        }
+        function start(x, y, target) {
+          const row = target.closest('[data-wl-idx]');
+          if (!row || target.closest('button, input')) return;
+          row._pressY = y;
+          press = { x, y, row, timer: setTimeout(begin, 400) };
+        }
+        function move(x, y, e) {
+          if (press && Math.hypot(x - press.x, y - press.y) > 8) { clearTimeout(press.timer); press = null; }
+          if (!drag) return;
+          e.preventDefault();
+          drag.row.style.transform = `translateY(${y - drag.startY}px)`;
+          const others = rows().filter(r => r !== drag.row);
+          clearMarks();
+          let target = null;
+          for (const r of others) {
+            const box = r.getBoundingClientRect();
+            if (y < box.top + box.height / 2) { target = r; break; }
+          }
+          if (target) target.classList.add('wl-drop-before');
+          else others.at(-1)?.classList.add('wl-drop-after');
+          drag.target = target ? +target.dataset.wlIdx : state.watchlist.length;
+          // 목록 끝 가까이면 저절로 스크롤
+          const box = list.getBoundingClientRect();
+          if (y < box.top + 30) list.scrollTop -= 8;
+          else if (y > box.bottom - 30) list.scrollTop += 8;
+        }
+        function end() {
+          if (press) { clearTimeout(press.timer); press = null; }
+          if (!drag) return;
+          const { idx, target } = drag;
+          drag.row.style.transform = '';
+          drag.row.classList.remove('wl-dragging');
+          clearMarks();
+          drag = null;
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 400);
+          if (target === null) return;
+          const items = state.watchlist;
+          let last = idx;
+          if (isWatchHeader(items[idx])) while (last + 1 < items.length && !isWatchHeader(items[last + 1])) last++;
+          if (target >= idx && target <= last + 1) return renderWatchlist();
+          const block = items.splice(idx, last - idx + 1);
+          items.splice(target > last ? target - block.length : target, 0, ...block);
+          saveWatchlists();
+          renderWatchlist();
+        }
+        list.addEventListener('touchstart', e => { if (e.touches.length === 1) start(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true });
+        list.addEventListener('touchmove', e => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
+        list.addEventListener('touchend', end);
+        list.addEventListener('touchcancel', end);
+        list.addEventListener('mousedown', e => { if (e.button === 0) start(e.clientX, e.clientY, e.target); });
+        window.addEventListener('mousemove', e => { if (press || drag) move(e.clientX, e.clientY, e); });
+        window.addEventListener('mouseup', end);
+        list.addEventListener('contextmenu', e => { if (e.target.closest('[data-wl-idx]')) e.preventDefault(); });
+        list.addEventListener('click', e => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
+      })();
+
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) stopWatchlistQuotes();
         else if (state.activeDrawer === 'watchlist') startWatchlistQuotes();
       });
 
+      function saveWatchlists() {
+        activeWatchlist().items = state.watchlist;
+        safeStorage.set('cj_watchlists', JSON.stringify(watchlists, (k, v) => (k === 'editing' ? undefined : v)));
+      }
+      function toggleWatch(entry) {
+        if (state.watchlist.includes(entry)) state.watchlist = state.watchlist.filter(x => x !== entry);
+        else state.watchlist.push(entry);
+        saveWatchlists();
+      }
+      const isWatchHeader = item => item && typeof item === 'object';
+
       function renderWatchlist() {
         const el = document.getElementById('watchlistList');
         if (state.activeDrawer === 'watchlist' && !document.hidden) startWatchlistQuotes();
         if (!state.watchlist.length) {
+          updateWatchToolbar();
           el.innerHTML = `<div class="p-5 text-center cj-text-muted text-xs">관심종목이 비어 있습니다.</div>`;
           return;
         }
-        el.innerHTML = state.watchlist.map(sym => {
+        updateWatchToolbar();
+        // 묶음별로 나누고, 정렬은 묶음 안에서만 (보기만 바꿈, 저장 순서는 그대로)
+        const sections = [{ header: null, idx: -1, members: [] }];
+        state.watchlist.forEach((item, idx) => {
+          if (isWatchHeader(item)) sections.push({ header: item, idx, members: [] });
+          else sections[sections.length - 1].members.push({ sym: item, idx });
+        });
+        const pctOf = sym => {
+          const base = parseFriendEntry(sym)?.symbol || sym;
+          const d = watchQuotes[base] || state.watchlistPrices[base];
+          return d ? (d.price - d.prevClose) / (d.prevClose || 1) : null;
+        };
+        if (state.watchSort) {
+          for (const sec of sections) {
+            sec.members.sort((a, b) => {
+              const pa = pctOf(a.sym), pb = pctOf(b.sym);
+              if (pa === null || pb === null) return (pa === null) - (pb === null);
+              return state.watchSort === 1 ? pb - pa : pa - pb;
+            });
+          }
+        }
+        const rowHtml = ({ sym, idx }) => {
           const friend = parseFriendEntry(sym);
           const base = friend ? friend.symbol : sym;
           const meta = getSymbolMeta(base);
@@ -4015,7 +4231,7 @@
           const description = escapeMarketText(meta.name + ' · ' + meta.exchange);
           const isCurrent = base === state.symbol && (friend ? state.friendView?.uid === friend.uid : !state.friendView);
           return `
-            <div data-wl-sym="${symbol}" class="group grid grid-cols-12 items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--bg-hover)] transition ${isCurrent ? 'bg-[var(--bg-active)] border-l-2 border-[var(--accent)]' : ''}">
+            <div data-wl-sym="${symbol}" data-wl-idx="${idx}" class="wl-row group grid grid-cols-12 items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--bg-hover)] transition ${isCurrent ? 'bg-[var(--bg-active)] border-l-2 border-[var(--accent)]' : ''}">
               <div class="col-span-5 min-w-0 pr-1">
                 <div class="font-bold cj-text-strong text-xs truncate" title="${description}">${escapeMarketText(displayName(meta) + (friend ? ' · ' + friendName(friend.uid) : ''))}</div>
                 <div class="text-[10px] cj-text-muted truncate">${ticker} · ${escapeMarketText(meta.exchange)}</div>
@@ -4027,8 +4243,41 @@
               </div>
             </div>
           `;
+        };
+        el.innerHTML = sections.map(sec => {
+          if (!sec.header) return sec.members.map(rowHtml).join('');
+          const h = sec.header;
+          return `<div class="wl-group" data-wl-idx="${sec.idx}" data-wl-group="${sec.idx}">
+              <span class="wl-group-caret">${h.collapsed ? '▸' : '▾'}</span>
+              ${h.editing ? `<input class="cj-input wl-group-input" maxlength="30" value="${escapeMarketText(h.name)}" placeholder="묶음 이름" />`
+                : `<span class="wl-group-name">${escapeMarketText(h.name || '이름 없음')}</span><span class="wl-group-count">${sec.members.length}</span>`}
+              <button type="button" class="tv-btn" data-wl-rename="${sec.idx}" title="이름 바꾸기" aria-label="묶음 이름 바꾸기">✎</button>
+              <button type="button" class="tv-btn" data-wl-ungroup="${sec.idx}" title="묶음 풀기 (종목은 남음)" aria-label="묶음 풀기">✕</button>
+            </div>` + (h.collapsed ? '' : sec.members.map(rowHtml).join(''));
         }).join('');
 
+        el.querySelectorAll('[data-wl-group]').forEach(head => {
+          const item = state.watchlist[+head.dataset.wlGroup];
+          head.onclick = e => {
+            if (e.target.closest('button, input')) return;
+            item.collapsed = !item.collapsed;
+            saveWatchlists();
+            renderWatchlist();
+          };
+          const input = head.querySelector('.wl-group-input');
+          if (input) {
+            const done = () => { if (!item.editing) return; item.name = input.value.trim() || '이름 없음'; delete item.editing; saveWatchlists(); renderWatchlist(); };
+            input.onkeydown = e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = item.name; input.blur(); } };
+            input.onblur = done;
+            setTimeout(() => { input.focus(); input.select(); }, 0);
+          }
+        });
+        el.querySelectorAll('[data-wl-rename]').forEach(btn => {
+          btn.onclick = () => { state.watchlist[+btn.dataset.wlRename].editing = true; renderWatchlist(); };
+        });
+        el.querySelectorAll('[data-wl-ungroup]').forEach(btn => {
+          btn.onclick = () => { state.watchlist.splice(+btn.dataset.wlUngroup, 1); saveWatchlists(); renderWatchlist(); };
+        });
         el.querySelectorAll('[data-wl-sym]').forEach(row => {
           row.onclick = (e) => {
             if (e.target.closest('[data-wl-del]')) return;
@@ -4042,7 +4291,7 @@
           btn.onclick = (e) => {
             e.stopPropagation();
             state.watchlist = state.watchlist.filter(x => x !== btn.dataset.wlDel);
-            safeStorage.set('cj_watchlist', JSON.stringify(state.watchlist));
+            saveWatchlists();
             renderWatchlist();
           };
         });
