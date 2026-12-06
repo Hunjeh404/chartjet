@@ -784,6 +784,9 @@
     /* 작도 선 색 고르기 */
     #drawingColorBtn { width: 28px; height: 24px; margin-left: 4px; }
     #drawingColorSwatch { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px #00000026, 0 0 0 2px var(--bg-panel), 0 0 0 3px var(--border-color); }
+    #drawingStyleBar, #drawingHint { z-index: 25; }
+    /* 작도 도구를 켠 동안 차트 위 범례가 터치를 가로채지 않게 */
+    body.drawing-tool #floatingLegend, body.drawing-tool #floatingLegend * { pointer-events: none; }
     #colorPopover { position: absolute; z-index: 30; width: 220px; padding: 12px; border-radius: 12px; }
     #colorPopover[hidden] { display: none; }
     .cp-swatches { display: grid; grid-template-columns: repeat(6, 26px); justify-content: space-between; row-gap: 8px; }
@@ -1083,10 +1086,10 @@
         <button id="btnLegendSymbol" class="cursor-pointer transition" title="종목검색 열기">
           <span id="legendSymbol" class="font-bold text-[13px] cj-text-strong">BTCUSDT</span>
           <span id="legendTicker" class="cj-text-muted"></span>
+          <span id="dataSourceBadge" class="text-[9px] px-1 rounded font-semibold tracking-wide">연결 중</span>
           <span id="legendFriend" class="legend-friend" hidden></span>
           <span id="legendPrice" class="font-mono num text-[12px] font-semibold"></span>
           <span id="legendChange" class="font-mono num text-[11px]"></span>
-          <span id="dataSourceBadge" class="text-[9px] px-1 rounded font-semibold tracking-wide">연결 중</span>
         </button>
         <button id="btnLegendToggle" class="tv-btn cj-glass cj-text-muted" title="차트 설정 펼치기/접기" aria-expanded="true">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 9l6 6l6 -6"/></svg>
@@ -4873,6 +4876,8 @@
         }
         state.activeTool = tool;
         state.draftDrawing = null;
+        document.body.classList.toggle('drawing-tool', tool !== 'crosshair');
+        if (tool !== 'crosshair' && state.selectedDrawingId) { state.selectedDrawingId = null; updateDrawingStyleBar(); }
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
         const hintEl = document.getElementById('drawingHint');
         const hints = {
