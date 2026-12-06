@@ -5750,7 +5750,7 @@
           btn.onclick = () => {
             const action = btn.dataset.em;
             if (action === 'off') return hideExtremes();
-            if (action === 'chars' || action === 'back') return renderExtremeMenu(action === 'chars' ? 'chars' : 'main');
+            if (action === 'chars' || action === 'back') { renderExtremeMenu(action === 'chars' ? 'chars' : 'main'); return placeExtremeMenu(); }
             const other = action === 'mascot' ? 'price' : 'mascot';
             // 둘 다 꺼지면 누를 곳이 없어지므로 표시 전체를 끔
             if (extremeSettings[action] && !extremeSettings[other]) return hideExtremes();
@@ -5772,12 +5772,20 @@
         if (!extremeHits.some(b => x >= b.x - 3 && x <= b.x + b.width + 3 && y >= b.y - 3 && y <= b.y + b.height + 3)) return false;
         renderExtremeMenu('main');
         extremeMenu.hidden = false;
-        const host = extremeMenu.offsetParent.getBoundingClientRect(), chart = canvas.getBoundingClientRect();
-        const w = extremeMenu.offsetWidth, h = 4 * 34 + 8;
-        const left = chart.left - host.left + x + 8, top = chart.top - host.top + y + 8;
-        extremeMenu.style.left = Math.max(6, Math.min(host.width - w - 6, left)) + 'px';
-        extremeMenu.style.top = Math.max(6, Math.min(host.height - Math.max(h, extremeMenu.offsetHeight) - 6, top)) + 'px';
+        extremeMenuAnchor = { x, y };
+        placeExtremeMenu();
         return true;
+      }
+      // 누른 자리 아래에 두되, 아래가 모자라면 위로 올려 화면 안에 다 들어오게 (내용이 바뀔 때마다 다시 맞춤)
+      let extremeMenuAnchor = { x: 0, y: 0 };
+      function placeExtremeMenu() {
+        const host = extremeMenu.offsetParent.getBoundingClientRect(), chart = canvas.getBoundingClientRect();
+        const w = extremeMenu.offsetWidth, h = extremeMenu.offsetHeight;
+        const x = chart.left - host.left + extremeMenuAnchor.x, y = chart.top - host.top + extremeMenuAnchor.y;
+        let top = y + 8;
+        if (top + h > host.height - 6) top = y - 8 - h;
+        extremeMenu.style.left = Math.max(6, Math.min(host.width - w - 6, x + 8)) + 'px';
+        extremeMenu.style.top = Math.max(6, Math.min(host.height - h - 6, top)) + 'px';
       }
       function closeExtremeMenu() { extremeMenu.hidden = true; }
       for (const type of ['mousedown', 'touchstart']) {
