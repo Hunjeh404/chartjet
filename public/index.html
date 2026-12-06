@@ -3441,6 +3441,23 @@
           ctx.fillText(formatPrice(p), chartW + 6, y);
         }
 
+        // 수평선 가격표: 가격 축 위에 (현재가 표가 그 위에 덮이게 먼저 그림)
+        if (!state.hideDrawings) {
+          for (const d of state.drawings) {
+            if (d.type !== 'hline') continue;
+            const y = priceToY(d.points[0].price, pane, range);
+            if (y < pane.top || y > pane.bottom) continue;
+            ctx.save();
+            ctx.globalAlpha = 1 - drawingLineTransparency(d, '0') / 100;
+            ctx.fillStyle = drawingColor(d, theme);
+            ctx.fillRect(chartW + 1, y - 9, state.layout.rightAxisWidth - 2, 18);
+            ctx.fillStyle = theme.priceTagText;
+            ctx.font = '600 ' + axisFont + 'px Pretendard, sans-serif';
+            ctx.fillText(formatPrice(d.points[0].price), chartW + 5, y);
+            ctx.restore();
+          }
+        }
+
         // Current Price Tag + Countdown
         if (last) {
           const lastY = priceToY(last.close, pane, range);
@@ -3599,12 +3616,7 @@
 
         if (d.type === 'hline' && d.points.length >= 1) {
           const y = priceToY(d.points[0].price, pane, range);
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(chartW, y); ctx.stroke();
-          ctx.fillStyle = strokeColor;
-          ctx.fillRect(chartW - 64, y - 9, 62, 18);
-          ctx.fillStyle = theme.priceTagText;
-          ctx.font = '9px Pretendard, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(formatPrice(d.points[0].price), chartW - 33, y);
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(chartW, y); ctx.stroke(); // 가격표는 가격 축에 (drawMainPane)
         } else if (d.type === 'trendline' && d.points.length === 2) {
           const e = extendSeg(indexToX(d.points[0].index), priceToY(d.points[0].price, pane, range), indexToX(d.points[1].index), priceToY(d.points[1].price, pane, range), d, chartW);
           ctx.beginPath(); ctx.moveTo(e.ax, e.ay); ctx.lineTo(e.bx, e.by); ctx.stroke();
