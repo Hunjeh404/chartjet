@@ -874,6 +874,8 @@
     .friend-row > .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .friend-row small { font-size: 10px; color: var(--text-secondary); }
     .friend-row .tv-btn { padding: 2px 8px; font-size: 11px; flex-shrink: 0; }
+    .friend-toggle { min-height: 28px; padding: 0; text-align: left; color: inherit; font: inherit; background: none; border: 0; cursor: pointer; }
+    .friend-toggle .caret { display: inline-block; width: 12px; color: var(--text-secondary); }
     .friend-search-head { padding: 10px 12px 4px; font-size: 11px; font-weight: 700; color: var(--text-secondary); border-top: 1px solid var(--border-color); }
     .friend-empty { font-size: 11px; color: var(--text-secondary); }
     .symbol-search-more { width: 100%; padding: 8px; font-size: 11px; }
@@ -4204,6 +4206,7 @@
         await loadFriends().catch(() => {});
         return true;
       }
+      const openFriends = new Set(); // 펼쳐 둔 친구
       function renderFriendPanel() {
         const el = document.getElementById('searchResultList');
         document.getElementById('cmeMarketTools').hidden = true;
@@ -4260,8 +4263,10 @@
         parts.push(`<div class="friend-section"><h3>친구 종목</h3>${friendData.friends.map(f => {
           const name = f.nickname || '닉네임 없음';
           const charts = f.charts.map(c => ({ ...c, meta: getSymbolMeta(c.symbol) })).filter(c => friendChartMatch(c.meta, q));
-          return `<div class="friend-row" style="margin-top:4px"><b class="grow">${t(name)}</b>${btn('data-fremove', f.uid, '친구 삭제')}</div>
-            ${charts.map(c => friendChartRow(f, c, false)).join('') || `<p class="friend-empty">${q ? '맞는 종목이 없습니다.' : '작도한 종목이 없습니다.'}</p>`}`;
+          // 처음엔 접혀 있고 친구 이름을 누르면 펼침 (검색어가 있으면 맞는 종목이 보이게 펼침)
+          const open = openFriends.has(f.uid) || !!q;
+          return `<div class="friend-row" style="margin-top:4px"><button type="button" class="friend-toggle grow" data-ftoggle="${t(f.uid)}" aria-expanded="${open}"><span class="caret">${open ? '▾' : '▸'}</span><b>${t(name)}</b></button>${btn('data-fremove', f.uid, '친구 삭제')}</div>
+            ${!open ? '' : charts.map(c => friendChartRow(f, c, false)).join('') || `<p class="friend-empty">${q ? '맞는 종목이 없습니다.' : '작도한 종목이 없습니다.'}</p>`}`;
         }).join('') || '<p class="friend-empty">위 검색창에 이메일이나 닉네임을 넣어 친구를 찾으세요.</p>'}</div>`);
         el.innerHTML = parts.join('');
 
@@ -4284,6 +4289,13 @@
         el.querySelectorAll('[data-fremove]').forEach(b => {
           b.onclick = () => { if (confirm(friendName(b.dataset.fremove) + ' 님을 친구에서 삭제할까요?')) friendAction('chartjet_friend_remove', { other: b.dataset.fremove }); };
         });
+        el.querySelectorAll('[data-ftoggle]').forEach(b => {
+          b.onclick = () => {
+            const uid = b.dataset.ftoggle;
+            if (!openFriends.delete(uid)) openFriends.add(uid);
+            renderFriendPanel();
+          };
+        });
         bindFriendChartButtons(el, renderFriendPanel);
       }
       function friendChartRow(f, c, withName = true) {
@@ -4293,8 +4305,8 @@
         const starred = state.watchlist.includes(entry);
         return `<div class="symbol-search-result">
           <button type="button" class="symbol-search-pick" data-fchart="${t(entry)}">
-            <span class="symbol-search-heading"><b>${t(displayName(meta))}</b><span class="symbol-search-exchange">${t(meta.ticker || c.symbol)}</span></span>
-            <span class="symbol-search-name">${withName ? t(f.nickname || '닉네임 없음') + ' · ' : ''}작도 ${c.count}개</span>
+            <span class="symbol-search-heading"><b>${t(displayName(meta))}</b></span>
+            <span class="symbol-search-name">${withName ? t(f.nickname || '닉네임 없음') + ' · ' : ''}${t(meta.ticker || c.symbol)}</span>
           </button>
           <button type="button" data-fstar="${t(entry)}" class="tv-btn symbol-search-star${starred ? ' starred' : ''}" aria-label="관심종목" aria-pressed="${starred}">${starred ? '★' : '☆'}</button>
         </div>`;
