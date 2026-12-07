@@ -3405,8 +3405,10 @@
         const groups = [{ box: summary, parts: [summary] }];
         if (!legend.classList.contains('collapsed')) {
           if (formulaSeries) {
-            for (const row of document.querySelectorAll('#legendFormula .formula-line:not([data-off]) .formula-values')) groups.push({ box: row, parts: [...row.children], opaque: true });
-          } else groups.push({ box: ohlc, parts: [...ohlc.children], opaque: true });
+            for (const row of document.querySelectorAll('#legendFormula .formula-line:not([data-off]) .formula-values')) {
+              groups.push({ box: row, parts: [...row.children], opaque: true, shiftTo: row.parentElement });
+            }
+          } else groups.push({ box: ohlc, parts: [...ohlc.children], opaque: true, shiftTo: ohlc.parentElement });
         }
 
         const timeframe = document.getElementById('timeframeLabel');
@@ -3416,8 +3418,18 @@
         ];
       }
 
+      // 그룹이 놓일 자리. shiftTo가 있으면 이미지에 안 나오는 왼쪽 버튼 자리까지 당겨 붙이고,
+      // 넓어진 만큼 (가로로 잘려 있던) 글자를 더 보여 줌. dx는 내용을 옮기는 거리
+      function legendGroupPlace({ box, shiftTo }) {
+        const v = box.getBoundingClientRect();
+        if (!shiftTo || !v.width) return { left: v.left, top: v.top, width: v.width, height: v.height, right: v.right, bottom: v.bottom, dx: 0 };
+        const row = shiftTo.getBoundingClientRect();
+        const width = Math.min(Math.max(v.width, box.scrollWidth + 1), row.right - row.left); // scrollWidth는 정수로 깎여 마지막 글자가 잘릴 수 있음
+        return { left: row.left, top: v.top, width, height: v.height, right: row.left + width, bottom: v.bottom, dx: row.left - (v.left - box.scrollLeft) };
+      }
+
       function captureLegendRegion(chart, groups) {
-        const bounds = groups.map(({ box }) => box.getBoundingClientRect()).filter(rect => rect.width && rect.height);
+        const bounds = groups.map(legendGroupPlace).filter(rect => rect.width && rect.height);
         if (!bounds.length) return null;
         const x = Math.max(0, Math.floor(Math.min(...bounds.map(rect => rect.left - chart.left))));
         const y = Math.max(0, Math.floor(Math.min(...bounds.map(rect => rect.top - chart.top))));
@@ -3427,13 +3439,15 @@
         const textRuns = [];
         const backgrounds = [];
         container.style.cssText = `position:relative;width:${width}px;height:${height}px;overflow:hidden`;
-        for (const { box, parts, opaque } of groups) {
-          const viewport = box.getBoundingClientRect();
+        for (const group of groups) {
+          const { parts, opaque } = group;
+          const viewport = legendGroupPlace(group);
+          const { dx } = viewport;
           if (!viewport.width || !viewport.height) continue;
           const clip = document.createElement('div');
           clip.style.cssText = `position:absolute;overflow:hidden;left:${viewport.left - chart.left - x}px;top:${viewport.top - chart.top - y}px;width:${viewport.width}px;height:${viewport.height}px`;
           if (opaque) {
-            const color = getComputedStyle(box).backgroundColor || C().bg;
+            const color = getComputedStyle(group.box).backgroundColor || C().bg;
             clip.style.backgroundColor = color;
             clip.style.borderRadius = '5px';
             backgrounds.push({ color, x: viewport.left - chart.left, y: viewport.top - chart.top, width: viewport.width, height: viewport.height });
@@ -3465,7 +3479,7 @@
             const rect = part.getBoundingClientRect();
             Object.assign(copy.style, {
               position: 'absolute', boxSizing: 'border-box', margin: '0',
-              left: (rect.left - viewport.left) + 'px', top: (rect.top - viewport.top) + 'px',
+              left: (rect.left + dx - viewport.left) + 'px', top: (rect.top - viewport.top) + 'px',
               width: rect.width + 'px', height: rect.height + 'px',
               minWidth: '0', maxWidth: 'none'
             });
@@ -3483,7 +3497,7 @@
                 text: node.textContent.replace(/\s+/g, ' ').trim(),
                 color: css.color, font: `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`,
                 spacing: css.letterSpacing,
-                x: bounds.left - chart.left, y: bounds.top - chart.top + bounds.height / 2,
+                x: bounds.left + dx - chart.left, y: bounds.top - chart.top + bounds.height / 2,
                 clip: [viewport.left - chart.left, viewport.top - chart.top, viewport.width, viewport.height]
               });
             }
