@@ -501,6 +501,7 @@
     }
     .formula-line .formula-values b { color: var(--text-primary); }
     .formula-line[data-off] .formula-values { opacity: 0.45; }
+    #floatingLegend .formula-swatch { font: inherit; font-weight: 700; padding: 3px 2px; margin: -3px 0; background: transparent; white-space: nowrap; }
     .summary-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
     #btnLegendSymbol {
       padding: 2px 3px;
@@ -2168,7 +2169,25 @@
 
       /* 수식 비교 차트: '=030200&TSLA/3' 처럼 & 로 나눈 식마다 선 하나.
          식에는 종목·숫자·+ - * / ( ) 를 쓰고, 종목 값은 그 봉의 종가 */
-      const FORMULA_COLORS = ['#2962FF', '#E5484D', '#2E9A84', '#E08A3C', '#8667B8', '#CFA93A', '#D9566A', '#3A7AA8'];
+      // 비교선 기본 색: 테마의 하락(파랑)·상승(빨강)·강조(갈색) 계열을 채도·밝기만 조절해 서로 구분되게. 사용자가 선마다 바꿀 수 있음
+      const FORMULA_COLORS = {
+        light: ['#2F6496', '#B8433C', '#5E8A3A', '#C98A2E', '#7A4E9C', '#2F8C86', '#8C5A3C', '#5A5F78'],
+        dark: ['#8FB8E8', '#F0927F', '#A9CC7A', '#F1BA6F', '#C3A1E0', '#7FD1C6', '#E0B08F', '#B8BCD0']
+      };
+      let formulaColors = loadJson('cj_formula_colors', {}); // { 수식: { 선 번호: 색 } }
+      function formulaColorValue(si) {
+        return formulaColors[state.symbol]?.[si] || FORMULA_COLORS[state.theme][si % 8];
+      }
+      function formulaColor(si) {
+        const v = formulaColorValue(si);
+        return v.startsWith('theme:') ? C()[v.slice(6)] : v;
+      }
+      function setFormulaColor(si, value) {
+        (formulaColors[state.symbol] ||= {})[si] = value;
+        safeStorage.set('cj_formula_colors', JSON.stringify(formulaColors));
+        scheduleRender();
+      }
+      let formulaColorIndex = 0;
       const FORMULA_MAX_SYMBOLS = 10;
       const isFormula = symbol => typeof symbol === 'string' && symbol.startsWith('=');
       const normalizeFormula = text => '=' + String(text).replace(/^\s*=/, '').replace(/\s+/g, '').toUpperCase();
@@ -2177,6 +2196,16 @@
         if (name) formulaNames[symbol] = name.slice(0, 30);
         else delete formulaNames[symbol];
         safeStorage.set('cj_formula_names', JSON.stringify(formulaNames));
+        if (state.symbol === symbol) {
+          document.getElementById('legendSymbol').textContent = formulaNames[symbol] || symbol;
+          document.getElementById('legendTicker').textContent = formulaNames[symbol] ? symbol : '';
+        }
+      }
+      function renameFormula(symbol) {
+        const name = prompt('이름 바꾸기 (비우면 수식 그대로)\n' + symbol, formulaNames[symbol] || '');
+        if (name === null) return;
+        setFormulaName(symbol, name.trim());
+        renderWatchlist();
       }
       function formulaTokenKind(token) {
         if (instruments.has(token)) return 'sym';
@@ -2275,7 +2304,7 @@
         const smallest = lastValues.length ? Math.min(...lastValues) : 1;
         formulaDecimals = smallest >= 1000 ? 0 : smallest >= 1 ? 2 : smallest >= 0.01 ? 4 : 6;
         const series = parsed.series.map((s, i) => ({
-          name: s.name, code: s.code, color: FORMULA_COLORS[i % FORMULA_COLORS.length], values: values[i], hidden: !!formulaSeries?.[i]?.hidden
+          name: s.name, code: s.code, values: values[i], hidden: !!formulaSeries?.[i]?.hidden
         }));
         return { candles, series };
       }
@@ -2345,7 +2374,7 @@
           if (j < 0) return;
           const y = priceToY(values[j], pane, range);
           if (y < pane.top || y > pane.bottom) return;
-          ctx.fillStyle = s.color;
+          ctx.fillStyle = formulaColor(si);
           ctx.fillRect(chartW + 1, y - 9, state.layout.rightAxisWidth - 2, 18);
           ctx.fillStyle = theme.priceTagText;
           ctx.font = '600 ' + axisFont + 'px Pretendard, sans-serif';
@@ -3652,7 +3681,7 @@
         const volInd = state.indicators.find(i => i.id === 'vol');
         if (formulaSeries) {
           const arrays = formulaDisplay();
-          formulaSeries.forEach((s, si) => { if (!s.hidden) drawLineSeries(arrays[si], s.color, pane, range, startIdx, endIdx, 1.8); });
+          formulaSeries.forEach((s, si) => { if (!s.hidden) drawLineSeries(arrays[si], formulaColor(si), pane, range, startIdx, endIdx, 1.8); });
         } else if (volInd && volInd.active) {
           let maxVol = 0;
           for (let i = startIdx; i <= endIdx; i++) {
@@ -4148,7 +4177,7 @@
       // 수식 차트 범례: 선마다 켜기/끄기 · 종목명 · 티커 · 최근 봉 값 · 직전 봉 대비 등락
       function updateFormulaLegend() {
         const el = document.getElementById('legendFormula');
-        const key = formulaVersion + '|' + formulaSeries.map(s => s.hidden ? 0 : 1).join('');
+        const key = formulaVersion + '|' + formulaSeries.map((s, si) => (s.hidden ? 0 : 1) + formulaColor(si)).join('');
         if (el.dataset.key === key) return;
         el.dataset.key = key;
         const t = escapeMarketText;
@@ -4158,11 +4187,12 @@
           const v = s.values[j], prev = s.values[j - 1];
           const pct = v !== undefined && prev ? (v - prev) / Math.abs(prev) * 100 : null;
           const cls = pct === null ? '' : pct >= 0 ? 'text-up' : 'text-down';
+          const color = formulaColor(si);
           return `<div class="legend-value-controls formula-line"${s.hidden ? ' data-off' : ''}>
               <button type="button" class="tv-btn chart-visibility-toggle" data-fline="${si}" aria-pressed="${!s.hidden}"
-                style="${s.hidden ? '' : `color:${s.color};border-color:${s.color}`}" title="${t(s.name)} ${s.hidden ? '켜기' : '끄기'}">${s.hidden ? '꺼짐' : '켜짐'}</button>
+                style="${s.hidden ? '' : `color:${color};border-color:${color}`}" title="${t(s.name)} ${s.hidden ? '켜기' : '끄기'}">${s.hidden ? '꺼짐' : '켜짐'}</button>
               <div class="formula-values font-mono num">
-                <span style="color:${s.color};font-weight:700">■ ${t(s.name)}</span>
+                <button type="button" class="formula-swatch" data-fswatch="${si}" style="color:${color}" title="선 색 바꾸기" aria-label="${t(s.name)} 선 색 바꾸기">■ ${t(s.name)}</button>
                 ${s.code ? `<span>${t(s.code)}</span>` : ''}
                 <b>${v === undefined ? '-' : formatMarketPrice(v)}</b>
                 <span class="${cls}">${pct === null ? '' : (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%'}</span>
@@ -4171,6 +4201,13 @@
         }).join('');
       }
       document.getElementById('legendFormula').addEventListener('click', e => {
+        const swatch = e.target.closest('[data-fswatch]');
+        if (swatch && formulaSeries) {
+          const si = +swatch.dataset.fswatch;
+          if (!colorPop.hidden && colorTarget === 'formula' && formulaColorIndex === si) return closeColorPopover();
+          formulaColorIndex = si;
+          return openColorPopover('formula');
+        }
         const btn = e.target.closest('[data-fline]');
         if (!btn || !formulaSeries) return;
         const s = formulaSeries[+btn.dataset.fline];
@@ -4869,7 +4906,11 @@
         function begin() {
           const row = press.row;
           press = null;
-          if (state.watchSort) return showToast('정렬 없음일 때만 순서를 바꿀 수 있습니다.');
+          if (state.watchSort) {
+            // 정렬 중엔 끌 수 없으니 수식은 바로 이름 바꾸기
+            if (isFormula(state.watchlist[+row.dataset.wlIdx])) { suppressClick = true; return renameFormula(state.watchlist[+row.dataset.wlIdx]); }
+            return showToast('정렬 없음일 때만 순서를 바꿀 수 있습니다.');
+          }
           drag = { row, startY: press?.y ?? row._pressY, idx: +row.dataset.wlIdx, target: null };
           row.classList.add('wl-dragging');
           navigator.vibrate?.(12);
@@ -4910,7 +4951,11 @@
           drag = null;
           suppressClick = true;
           setTimeout(() => { suppressClick = false; }, 400);
-          if (target === null) return;
+          // 길게 눌렀다 움직이지 않고 떼면: 수식 비교 차트는 이름 바꾸기
+          if (target === null) {
+            if (isFormula(state.watchlist[idx])) renameFormula(state.watchlist[idx]);
+            return;
+          }
           const items = state.watchlist;
           let last = idx;
           if (isWatchHeader(items[idx])) while (last + 1 < items.length && !isWatchHeader(items[last + 1])) last++;
@@ -5835,6 +5880,7 @@
       let colorTarget = 'color'; // 'color' = 선 색, 'textColor' = 메모 글자 색
       const targetColor = d => (colorTarget === 'textColor' ? memoTextColor(d) : drawingColor(d));
       function setDrawingColor(value, save) {
+        if (colorTarget === 'formula') { setFormulaColor(formulaColorIndex, value); if (save) renderColorSwatches(); return; }
         const d = selectedDrawing();
         if (!d) return;
         if (colorTarget === 'textColor') d.textColor = value;
@@ -5846,9 +5892,11 @@
       }
       function renderColorSwatches() {
         const d = selectedDrawing();
-        if (!d) return;
+        const forFormula = colorTarget === 'formula';
+        if (!d && !forFormula) return;
         const theme = C();
-        const current = colorTarget === 'textColor' ? (d.textColor || '') : (d.color || 'theme:retracementStrong');
+        const current = forFormula ? formulaColorValue(formulaColorIndex)
+          : colorTarget === 'textColor' ? (d.textColor || '') : (d.color || 'theme:retracementStrong');
         const custom = HEX6.test(current) && !DRAWING_PALETTE.includes(current.toLowerCase());
         const swatch = (value, color, label) => `<button type="button" class="cp-swatch${value === current ? ' selected' : ''}" data-color="${value}" style="background:${color}" title="${label}" aria-label="${label}"></button>`;
         document.getElementById('cpSwatches').innerHTML =
@@ -5878,7 +5926,8 @@
       }
       function syncPicker() {
         const d = selectedDrawing();
-        if (d) pickerHsv = hexToHsv(targetColor(d));
+        if (colorTarget === 'formula') pickerHsv = hexToHsv(formulaColor(formulaColorIndex));
+        else if (d) pickerHsv = hexToHsv(targetColor(d));
         renderPicker();
       }
       function dragPicker(el, onMove) {
@@ -5921,7 +5970,8 @@
         colorPop.style.top = Math.max(6, top) + 'px';
       }
       const textColorBtn = document.getElementById('drawingTextColorBtn');
-      const activeColorBtn = () => (colorTarget === 'textColor' ? textColorBtn : colorBtn);
+      const activeColorBtn = () => (colorTarget === 'formula' ? document.querySelector(`[data-fswatch="${formulaColorIndex}"]`) || colorBtn
+        : colorTarget === 'textColor' ? textColorBtn : colorBtn);
       function paintTextColorSwatch(d) {
         const sw = document.getElementById('drawingTextColorSwatch');
         sw.style.background = drawingColor(d);
@@ -5946,7 +5996,7 @@
       textColorBtn.onclick = () => (!colorPop.hidden && colorTarget === 'textColor' ? closeColorPopover() : openColorPopover('textColor'));
       for (const type of ['mousedown', 'touchstart']) {
         document.addEventListener(type, e => {
-          if (!colorPop.hidden && !e.target.closest('#colorPopover, #drawingColorBtn, #drawingTextColorBtn')) closeColorPopover();
+          if (!colorPop.hidden && !e.target.closest('#colorPopover, #drawingColorBtn, #drawingTextColorBtn, [data-fswatch]')) closeColorPopover();
         }, { capture: true, passive: true });
       }
       document.addEventListener('keydown', e => { if (e.key === 'Escape') closeColorPopover(); });
@@ -6131,10 +6181,6 @@
         if (state.watchlist.includes(f.symbol)) {
           const name = prompt('관심종목에 표시할 이름 (비우면 수식 그대로)', formulaNames[f.symbol] || '');
           setFormulaName(f.symbol, (name || '').trim());
-          if (state.symbol === f.symbol) {
-            document.getElementById('legendSymbol').textContent = formulaNames[f.symbol] || f.symbol;
-            document.getElementById('legendTicker').textContent = formulaNames[f.symbol] ? f.symbol : '';
-          }
         }
         updateFormulaStar();
         document.getElementById('searchInput').focus();
