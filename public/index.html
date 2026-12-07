@@ -494,6 +494,13 @@
       text-shadow: none;
     }
     #floatingLegend.collapsed .legend-more * { pointer-events: none; }
+    #floatingLegend.formula .legend-value-controls:not(.formula-line) { display: none; }
+    .formula-line .formula-values {
+      display: flex; align-items: center; gap: 6px; font-size: 10px; white-space: nowrap;
+      padding: 2px 5px; border-radius: 4px; background: var(--bg-panel); color: var(--text-secondary); pointer-events: auto;
+    }
+    .formula-line .formula-values b { color: var(--text-primary); }
+    .formula-line[data-off] .formula-values { opacity: 0.45; }
     .summary-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
     #btnLegendSymbol {
       padding: 2px 3px;
@@ -886,6 +893,11 @@
     #drawingMemoText { width: 150px; height: 24px; padding: 0 7px; font-size: 11px; }
     #btnSearchClear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; }
     #searchInput:placeholder-shown + #btnSearchClear { display: none; }
+    #btnFormulaStar { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; font-size: 16px; line-height: 1; display: flex; align-items: center; justify-content: center; }
+    #btnFormulaStar.starred { color: var(--accent); }
+    #searchInput.has-star { padding-right: 52px; }
+    .formula-hint { padding: 10px 12px; font-size: 11px; line-height: 1.55; }
+    .formula-open { display: block; width: 100%; text-align: left; padding: 9px 12px; font-size: 12px; font-weight: 700; color: var(--accent); word-break: break-all; }
 </style>
 </head>
 <body>
@@ -1016,6 +1028,7 @@
         <div class="relative">
           <input id="searchInput" type="text" placeholder="종목명·티커 검색" aria-label="종목명 또는 티커 검색" autocomplete="off" autocapitalize="characters" spellcheck="false" class="cj-input w-full pl-8 pr-3 py-2 text-xs" />
           <button id="btnSearchClear" type="button" title="지우기" aria-label="검색어 지우기" class="cj-text-muted"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <button id="btnFormulaStar" type="button" class="cj-text-muted" title="관심종목" aria-label="이 수식을 관심종목에" aria-pressed="false" hidden>☆</button>
           <svg class="w-3.5 h-3.5 cj-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         </div>
         <div id="searchCatPills" class="flex items-center gap-1 flex-wrap" role="group" aria-label="시장 선택">
@@ -1180,6 +1193,7 @@
             <button id="btnMaAll" type="button" class="tv-btn chart-visibility-toggle" aria-pressed="true" aria-label="이평선 전체 표시" title="이평선 전체 끄기">MA 켜짐</button>
             <div id="legendMaRow" class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono num text-[11px] pointer-events-auto w-fit px-1.5 py-0.5 rounded cj-glass"></div>
           </div>
+          <div id="legendFormula" class="legend-content" hidden></div>
         </div>
       </div>
     </div>
@@ -1646,6 +1660,9 @@
       function getSymbolMeta(symbol) {
         const known = instruments.get(symbol);
         if (known) return known;
+        if (isFormula(symbol)) {
+          return { symbol, name: formulaNames[symbol] || symbol, cat: 'FORMULA', exchange: '비교 차트', decimals: formulaDecimals, formula: parseFormula(symbol) };
+        }
         if (/^[A-Z0-9]+KRW$/.test(symbol)) {
           return { symbol, name: symbol, cat: 'UPBIT', exchange: 'Upbit', apiSymbol: 'KRW-' + symbol.slice(0, -3), decimals: 0 };
         }
@@ -2039,6 +2056,7 @@
         return '장마감';
       }
       function delayLabel(meta) {
+        if (meta.cat === 'FORMULA') return '비교';
         if (!relaySymbol(meta)) return 'LIVE';
         const closed = sessionLabel();
         if (closed) return closed;
@@ -2093,10 +2111,8 @@
         scheduleRender();
       }
 
-      async function requestCandles(meta, tf, refresh = false) {
-        candleRequest?.abort();
-        const controller = new AbortController();
-        candleRequest = controller;
+      // 한 종목의 캔들을 받아 옴 (중계·업비트·바이낸스). refresh면 최근 몇 봉만
+      async function fetchCandles(meta, tf, refresh, signal) {
         const isUpbit = meta.cat === 'UPBIT';
         const relay = relaySymbol(meta);
         const market = encodeURIComponent(meta.apiSymbol);
@@ -2104,23 +2120,38 @@
         const url = isUpbit
           ? UPBIT_HOST + '/candles/' + UPBIT_TF[tf] + '?market=' + market + '&count=' + (recent ? 4 : 200)
           : BINANCE_HOST[meta.cat] + '/klines?symbol=' + market + '&interval=' + BINANCE_TF[tf] + '&limit=' + (recent ? 4 : 500);
+        const relayed = relay && await relayFetch({ action: 'candles', symbol: relay, tf, refresh }, signal);
+        const raw = relay ? relayed.candles : await marketFetch(url, signal);
+        let candles = readExchangeCandles(raw, isUpbit);
+        if (tf === '1Y' && !relay) candles = groupByYear(candles);
+        if (!candles.length) throw new Error('캔들 없음');
+        return { candles, session: relay && Array.isArray(relayed.session) ? relayed.session : null };
+      }
+
+      // 갱신 응답이 덮는 구간(첫 봉부터 끝까지)은 통째로 새 값으로 바꿈.
+      // 진행 중인 봉은 시각이 '지금'으로 찍혀 매번 달라지므로, 시각이 같은 봉만 바꾸면 같은 봉이 여러 개 쌓임
+      function mergeRefresh(old, incoming) {
+        if (!old.length) return incoming;
+        // 응답의 첫 봉은 조회 시작일에 걸쳐 일부만 담길 수 있어 둘째 봉부터 씀
+        const from = Math.max(old[0].time, incoming[Math.min(1, incoming.length - 1)].time);
+        return [...old.filter(c => c.time < from), ...incoming.filter(c => c.time >= from)];
+      }
+
+      async function requestCandles(meta, tf, refresh = false) {
+        if (meta.formula) return requestFormulaCandles(meta, tf, refresh);
+        candleRequest?.abort();
+        const controller = new AbortController();
+        candleRequest = controller;
+        const relay = relaySymbol(meta);
         try {
-          const relayed = relay && await relayFetch({ action: 'candles', symbol: relay, tf, refresh }, controller.signal);
-          const raw = relay ? relayed.candles : await marketFetch(url, controller.signal);
+          const { candles, session } = await fetchCandles(meta, tf, refresh, controller.signal);
           if (controller !== candleRequest || controller.signal.aborted) return;
-          marketSession = relay && Array.isArray(relayed.session) ? relayed.session : null;
-          let incoming = readExchangeCandles(raw, isUpbit);
-          if (tf === '1Y' && !relay) incoming = groupByYear(incoming);
-          if (!incoming.length) throw new Error('캔들 없음');
+          marketSession = session;
+          let incoming = candles;
           if (refresh) {
-            // 갱신 응답이 덮는 구간(첫 봉부터 끝까지)은 통째로 새 값으로 바꿈.
-            // 진행 중인 봉은 시각이 '지금'으로 찍혀 매번 달라지므로, 시각이 같은 봉만 바꾸면 같은 봉이 여러 개 쌓임
             const old = state.candles;
-            // 응답의 첫 봉은 조회 시작일에 걸쳐 일부만 담길 수 있어 둘째 봉부터 씀
-            const from = Math.max(old[0].time, incoming[Math.min(1, incoming.length - 1)].time);
-            const merged = [...old.filter(c => c.time < from), ...incoming.filter(c => c.time >= from)];
-            if (state.scrollOffset > 0) state.scrollOffset += Math.max(0, merged.length - old.length);
-            incoming = merged;
+            incoming = mergeRefresh(old, incoming);
+            if (state.scrollOffset > 0) state.scrollOffset += Math.max(0, incoming.length - old.length);
           }
           updateChartCandles(incoming, meta);
           setSource('live', meta);
@@ -2130,15 +2161,209 @@
         } finally {
           if (controller === candleRequest) {
             candleRequest = null;
-            nextCandleRefresh = Date.now() + (relay ? 20000 : isUpbit ? 11000 : 5000);
+            nextCandleRefresh = Date.now() + (relay ? 20000 : meta.cat === 'UPBIT' ? 11000 : 5000);
           }
         }
       }
 
+      /* 수식 비교 차트: '=030200&TSLA/3' 처럼 & 로 나눈 식마다 선 하나.
+         식에는 종목·숫자·+ - * / ( ) 를 쓰고, 종목 값은 그 봉의 종가 */
+      const FORMULA_COLORS = ['#2962FF', '#E5484D', '#2E9A84', '#E08A3C', '#8667B8', '#CFA93A', '#D9566A', '#3A7AA8'];
+      const FORMULA_MAX_SYMBOLS = 10;
+      const isFormula = symbol => typeof symbol === 'string' && symbol.startsWith('=');
+      const normalizeFormula = text => '=' + String(text).replace(/^\s*=/, '').replace(/\s+/g, '').toUpperCase();
+      let formulaNames = loadJson('cj_formula_names', {});
+      function setFormulaName(symbol, name) {
+        if (name) formulaNames[symbol] = name.slice(0, 30);
+        else delete formulaNames[symbol];
+        safeStorage.set('cj_formula_names', JSON.stringify(formulaNames));
+      }
+      function formulaTokenKind(token) {
+        if (instruments.has(token)) return 'sym';
+        if (/^(\d+\.?\d*|\.\d+)$/.test(token)) return 'num';
+        const meta = getSymbolMeta(token);
+        return meta.apiSymbol || relaySymbol(meta) ? 'sym' : null;
+      }
+      // 수식을 식별 함수로 바꿈. 잘못된 수식이면 null
+      const parsedFormulas = new Map();
+      function parseFormula(symbol) {
+        if (parsedFormulas.has(symbol)) return parsedFormulas.get(symbol);
+        const body = symbol.slice(1);
+        const series = [];
+        const symbols = new Set();
+        try {
+          if (!body) throw 0;
+          for (const text of body.split('&')) {
+            const tokens = text.match(/[A-Z0-9.:!_^$]+|[-+*/()]/g) || [];
+            if (!text || tokens.join('') !== text) throw 0;
+            const syms = new Set();
+            let i = 0;
+            const calc = (op, x, y) => {
+              if (x === null || y === null) return null;
+              const r = op === '+' ? x + y : op === '-' ? x - y : op === '*' ? x * y : x / y;
+              return Number.isFinite(r) ? r : null;
+            };
+            const binary = (next, ops) => () => {
+              let left = next();
+              while (ops.includes(tokens[i])) {
+                const op = tokens[i++], a = left, b = next();
+                left = v => calc(op, a(v), b(v));
+              }
+              return left;
+            };
+            const primary = () => {
+              const t = tokens[i++];
+              if (t === '(') { const e = expr(); if (tokens[i++] !== ')') throw 0; return e; }
+              if (t === '-') { const e = primary(); return v => calc('*', -1, e(v)); }
+              const kind = t && /^[A-Z0-9.:!_^$]+$/.test(t) ? formulaTokenKind(t) : null;
+              if (kind === 'num') { const n = Number(t); return () => n; }
+              if (kind === 'sym') { syms.add(t); symbols.add(t); return v => v[t] ?? null; }
+              throw 0;
+            };
+            const expr = binary(binary(primary, ['*', '/']), ['+', '-']);
+            const fn = expr();
+            if (i !== tokens.length) throw 0;
+            const only = tokens.length === 1 && syms.size === 1 ? getSymbolMeta(tokens[0]) : null;
+            series.push({ text, name: only ? displayName(only) : text, code: only ? only.ticker || only.symbol : '', fn, syms: [...syms] });
+          }
+          if (!symbols.size || symbols.size > FORMULA_MAX_SYMBOLS) throw 0;
+        } catch { return null; }
+        const parsed = { series, symbols: [...symbols] };
+        parsedFormulas.set(symbol, parsed);
+        return parsed;
+      }
+
+      let formulaCache = { key: '', data: new Map() }; // 종목별 캔들
+      let formulaSeries = null; // 화면 봉 순서에 맞춘 식별 값 [{ label, color, values }]
+      let formulaDecimals = 2;
+      let formulaVersion = 0;
+
+      // 시장마다 봉 시각이 달라 같은 날(한국 날짜)·같은 시간대로 맞춤
+      function formulaBarKey(time, tf) {
+        if (!['1D', '1W', '1M', '1Y'].includes(tf)) return Math.floor(time / TF_MS[tf]) * TF_MS[tf];
+        const KST = 9 * 3600000, d = new Date(time + KST);
+        let month = d.getUTCMonth(), day = d.getUTCDate();
+        if (tf === '1Y') { month = 0; day = 1; }
+        else if (tf === '1M') day = 1;
+        else if (tf === '1W') day -= (d.getUTCDay() + 6) % 7;
+        return Date.UTC(d.getUTCFullYear(), month, day) - KST;
+      }
+
+      // 첫 식의 종목들이 거래한 봉을 기준으로, 다른 종목은 직전 값을 이어 씀
+      function buildFormulaCandles(parsed, tf) {
+        const maps = new Map(parsed.symbols.map(sym => {
+          const m = new Map();
+          for (const c of formulaCache.data.get(sym) || []) m.set(formulaBarKey(c.time, tf), c.close);
+          return [sym, m];
+        }));
+        const baseSyms = parsed.series[0].syms.length ? parsed.series[0].syms : parsed.symbols;
+        const baseKeys = new Set(baseSyms.flatMap(sym => [...maps.get(sym).keys()]));
+        const allKeys = [...new Set([...maps.values()].flatMap(m => [...m.keys()]))].sort((a, b) => a - b);
+        const last = {};
+        const candles = [];
+        const values = parsed.series.map(() => []);
+        for (const key of allKeys) {
+          for (const sym of parsed.symbols) { const v = maps.get(sym).get(key); if (v !== undefined) last[sym] = v; }
+          if (!baseKeys.has(key)) continue;
+          const row = parsed.series.map(s => s.fn(last));
+          const main = row[0] ?? candles[candles.length - 1]?.close;
+          if (main === undefined) continue;
+          candles.push({ time: key, open: main, high: main, low: main, close: main, volume: 0 });
+          row.forEach((v, i) => values[i].push(v));
+        }
+        const lastValues = values.map(v => Math.abs(v[v.length - 1] ?? NaN)).filter(Number.isFinite);
+        const smallest = lastValues.length ? Math.min(...lastValues) : 1;
+        formulaDecimals = smallest >= 1000 ? 0 : smallest >= 1 ? 2 : smallest >= 0.01 ? 4 : 6;
+        const series = parsed.series.map((s, i) => ({
+          name: s.name, code: s.code, color: FORMULA_COLORS[i % FORMULA_COLORS.length], values: values[i], hidden: !!formulaSeries?.[i]?.hidden
+        }));
+        return { candles, series };
+      }
+
+      async function requestFormulaCandles(meta, tf, refresh) {
+        candleRequest?.abort();
+        const controller = new AbortController();
+        candleRequest = controller;
+        const parsed = meta.formula;
+        const key = meta.symbol + '|' + tf;
+        if (formulaCache.key !== key) formulaCache = { key, data: new Map() };
+        const cache = formulaCache;
+        const metas = parsed.symbols.map(getSymbolMeta);
+        try {
+          const results = await Promise.all(metas.map(m => fetchCandles(m, tf, refresh && cache.data.has(m.symbol), controller.signal)));
+          if (controller !== candleRequest || controller.signal.aborted) return;
+          metas.forEach((m, i) => {
+            const old = cache.data.get(m.symbol);
+            cache.data.set(m.symbol, refresh && old ? mergeRefresh(old, results[i].candles) : results[i].candles);
+          });
+          const oldLength = state.candles.length;
+          const { candles, series } = buildFormulaCandles(parsed, tf);
+          if (!candles.length) throw new Error('값 없음');
+          if (refresh && state.scrollOffset > 0) state.scrollOffset += Math.max(0, candles.length - oldLength);
+          formulaSeries = series;
+          formulaVersion++;
+          updateChartCandles(candles, meta);
+          setSource('live', meta);
+        } catch {
+          if (controller !== candleRequest || controller.signal.aborted) return;
+          setSource(state.candles.length ? 'stale' : 'offline', meta);
+        } finally {
+          if (controller === candleRequest) {
+            candleRequest = null;
+            nextCandleRefresh = Date.now() + (metas.some(m => relaySymbol(m)) ? 20000 : metas.some(m => m.cat === 'UPBIT') ? 11000 : 5000);
+          }
+        }
+      }
+
+      // 화면에 그릴 값. 퍼센트 축이면 식마다 화면 왼쪽 첫 봉을 0%로 맞춰 첫 식의 가격 위치에 얹음
+      let formulaDisplayCache = { key: '', arrays: null };
+      function formulaDisplay() {
+        const n = state.candles.length;
+        const b = Math.max(0, Math.min(n - 1, getVisibleRange().startIdx));
+        const key = [formulaVersion, n, b, state.percentScale].join('|');
+        if (formulaDisplayCache.key === key) return formulaDisplayCache.arrays;
+        const base0 = state.candles[b]?.close;
+        const arrays = formulaSeries.map((s, si) => {
+          if (!state.percentScale || si === 0) return s.values;
+          let j = b;
+          while (j < n && !s.values[j]) j++;
+          const base = s.values[j];
+          return s.values.map(v => (v === null || !base ? null : base0 * v / base));
+        });
+        formulaDisplayCache = { key, arrays };
+        return arrays;
+      }
+
+      function drawFormulaTags(pane, chartW, range) {
+        const theme = C();
+        const arrays = formulaDisplay();
+        formulaSeries.forEach((s, si) => {
+          if (s.hidden) return;
+          const values = arrays[si];
+          let j = values.length - 1;
+          while (j >= 0 && (values[j] === null || values[j] === undefined)) j--;
+          if (j < 0) return;
+          const y = priceToY(values[j], pane, range);
+          if (y < pane.top || y > pane.bottom) return;
+          ctx.fillStyle = s.color;
+          ctx.fillRect(chartW + 1, y - 9, state.layout.rightAxisWidth - 2, 18);
+          ctx.fillStyle = theme.priceTagText;
+          ctx.font = '600 ' + axisFont + 'px Pretendard, sans-serif';
+          ctx.fillText(formatPrice(values[j]), chartW + 5, y);
+        });
+      }
+
       let friendDrawingLoad = 0;
+      let normalPercentScale = false;
       function loadSymbolData(symbol, tf, friend = symbol === state.symbol ? state.friendView : null) {
         candleRequest?.abort();
         candleRequest = null;
+        // 수식 차트는 퍼센트 비교가 기본. 일반 종목으로 돌아오면 전에 쓰던 축으로
+        if (isFormula(symbol) !== isFormula(state.symbol)) {
+          if (isFormula(symbol)) { normalPercentScale = state.percentScale; state.percentScale = true; }
+          else state.percentScale = normalPercentScale;
+        }
+        formulaSeries = null;
         state.symbol = symbol;
         state.timeframe = tf;
         state.friendView = friend || null;
@@ -2151,7 +2376,11 @@
         const meta = getSymbolMeta(symbol);
 
         document.getElementById('legendSymbol').textContent = displayName(meta);
-        document.getElementById('legendTicker').textContent = meta.ticker || symbol;
+        document.getElementById('legendTicker').textContent = meta.formula ? (formulaNames[symbol] ? symbol : '') : meta.ticker || symbol;
+        document.getElementById('floatingLegend').classList.toggle('formula', isFormula(symbol));
+        document.getElementById('legendFormula').hidden = !isFormula(symbol);
+        document.getElementById('legendFormula').innerHTML = '';
+        document.getElementById('legendFormula').dataset.key = '';
         document.getElementById('timeframeLabel').textContent = tf;
         document.getElementById('btnTimeframeSettings').setAttribute('aria-label', '봉 주기 설정 (' + tf + ')');
         document.querySelectorAll('.tf-btn').forEach(btn => {
@@ -2190,7 +2419,7 @@
         updateScaleButtons();
         updateDrawingStyleBar();
         updateChartCandles([], meta);
-        const loadable = meta.apiSymbol || relaySymbol(meta);
+        const loadable = meta.apiSymbol || relaySymbol(meta) || meta.formula;
         setSource(loadable ? 'loading' : 'lookup', meta);
         renderWatchlist();
         renderChart();
@@ -2383,7 +2612,18 @@
         }
         const { startIdx, endIdx } = getVisibleRange();
         let min = Infinity, max = -Infinity;
-        for (let i = startIdx; i <= endIdx; i++) {
+        if (formulaSeries) {
+          const arrays = formulaDisplay();
+          formulaSeries.forEach((s, si) => {
+            if (s.hidden) return;
+            for (let i = startIdx; i <= endIdx; i++) {
+              const v = arrays[si][i];
+              if (v === null || v === undefined) continue;
+              if (v < min) min = v;
+              if (v > max) max = v;
+            }
+          });
+        } else for (let i = startIdx; i <= endIdx; i++) {
           const c = state.candles[i];
           if (!c) continue;
           if (c.low < min) min = c.low;
@@ -2844,7 +3084,7 @@
 
       function computePanes() {
         const usableH = Math.max(120, state.layout.height - state.layout.bottomAxisHeight);
-        const activeSubs = state.indicators.filter(i => i.type === 'subpane' && i.active);
+        const activeSubs = isFormula(state.symbol) ? [] : state.indicators.filter(i => i.type === 'subpane' && i.active);
         let subTotalH = activeSubs.reduce((acc, s) => acc + s.height, 0);
         const maxSubH = Math.max(0, usableH - 140);
         if (subTotalH > maxSubH && subTotalH > 0) {
@@ -2958,7 +3198,7 @@
 
         // 2. Main Pane
         drawMainPane(mainPane, chartW, range, startIdx, endIdx, interactive);
-        drawPriceExtremes(mainPane, chartW, range, startIdx, endIdx);
+        if (!formulaSeries) drawPriceExtremes(mainPane, chartW, range, startIdx, endIdx);
 
         // 3. Sub-panes
         for (let i = 1; i < panes.length; i++) {
@@ -3134,7 +3374,11 @@
         const summary = document.getElementById('btnLegendSymbol');
         const ohlc = document.getElementById('legendOhlc');
         const groups = [{ box: summary, parts: [summary] }];
-        if (!legend.classList.contains('collapsed')) groups.push({ box: ohlc, parts: [...ohlc.children], opaque: true });
+        if (!legend.classList.contains('collapsed')) {
+          if (formulaSeries) {
+            for (const row of document.querySelectorAll('#legendFormula .formula-line:not([data-off]) .formula-values')) groups.push({ box: row, parts: [...row.children], opaque: true });
+          } else groups.push({ box: ohlc, parts: [...ohlc.children], opaque: true });
+        }
 
         const timeframe = document.getElementById('timeframeLabel');
         return [
@@ -3320,7 +3564,9 @@
           }
 
           const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-          const filename = `cHartJet-${state.symbol}-${state.timeframe}-${timestamp}.jpg`;
+          // 수식 차트는 파일 이름에 못 쓰는 글자(/ 등)가 있어 _로 바꿈
+          const fileSymbol = isFormula(state.symbol) ? state.symbol.slice(1).replace(/[\\/:*?"<>|&]+/g, '_') : state.symbol;
+          const filename = `cHartJet-${fileSymbol}-${state.timeframe}-${timestamp}.jpg`;
           for (const region of legend) {
             if (region && region.y > screenH / 2) region.y += height - screenH; // 아래쪽(봉 주기 표시)은 새 높이의 바닥에 맞춤
             await paintCapturedLegend(exportCtx, region, scale);
@@ -3404,7 +3650,10 @@
 
         // Volume Overlay
         const volInd = state.indicators.find(i => i.id === 'vol');
-        if (volInd && volInd.active) {
+        if (formulaSeries) {
+          const arrays = formulaDisplay();
+          formulaSeries.forEach((s, si) => { if (!s.hidden) drawLineSeries(arrays[si], s.color, pane, range, startIdx, endIdx, 1.8); });
+        } else if (volInd && volInd.active) {
           let maxVol = 0;
           for (let i = startIdx; i <= endIdx; i++) {
             if (state.candles[i] && state.candles[i].volume > maxVol) maxVol = state.candles[i].volume;
@@ -3421,7 +3670,7 @@
         }
 
         // Default 6 MA Lines
-        if (state.indicatorData.ma) {
+        if (state.indicatorData.ma && !formulaSeries) {
           for (const m of state.maSettings) {
             if (!m.enabled) continue;
             drawLineSeries(state.indicatorData.ma[m.id], getMaRenderColor(m), pane, range, startIdx, endIdx, m.width || 1.4);
@@ -3429,7 +3678,7 @@
         }
 
         // OHLC candles
-        if (state.showCandles) {
+        if (state.showCandles && !formulaSeries) {
           const bodyW = candleBodyWidth();
           const dpr = window.devicePixelRatio || 1;
           for (let i = startIdx; i <= endIdx; i++) {
@@ -3464,7 +3713,7 @@
 
         // Bollinger Bands
         const bbInd = state.indicators.find(i => i.id === 'bb');
-        if (bbInd && bbInd.active && state.indicatorData.bb) {
+        if (bbInd && bbInd.active && state.indicatorData.bb && !formulaSeries) {
           const { upper, mid, lower } = state.indicatorData.bb;
           drawLineSeries(upper, bbInd.colors.band, pane, range, startIdx, endIdx, 1.2);
           drawLineSeries(mid, bbInd.colors.mid, pane, range, startIdx, endIdx, 1.2);
@@ -3482,7 +3731,7 @@
         }
 
         // Current Price Dashed Line
-        const last = state.candles[state.candles.length - 1];
+        const last = formulaSeries ? null : state.candles[state.candles.length - 1];
         if (last) {
           const lastY = Math.round(priceToY(last.close, pane, range)) + 0.5;
           ctx.save();
@@ -3522,6 +3771,8 @@
             ctx.restore();
           }
         }
+
+        if (formulaSeries) drawFormulaTags(pane, chartW, range);
 
         // Current Price Tag + Countdown
         if (last) {
@@ -3894,7 +4145,45 @@
         return state.timeframe === '1D' ? state.candles[state.candles.length - 2]?.close ?? null : null;
       }
 
+      // 수식 차트 범례: 선마다 켜기/끄기 · 종목명 · 티커 · 최근 봉 값 · 직전 봉 대비 등락
+      function updateFormulaLegend() {
+        const el = document.getElementById('legendFormula');
+        const key = formulaVersion + '|' + formulaSeries.map(s => s.hidden ? 0 : 1).join('');
+        if (el.dataset.key === key) return;
+        el.dataset.key = key;
+        const t = escapeMarketText;
+        el.innerHTML = formulaSeries.map((s, si) => {
+          let j = s.values.length - 1;
+          while (j >= 0 && (s.values[j] === null || s.values[j] === undefined)) j--;
+          const v = s.values[j], prev = s.values[j - 1];
+          const pct = v !== undefined && prev ? (v - prev) / Math.abs(prev) * 100 : null;
+          const cls = pct === null ? '' : pct >= 0 ? 'text-up' : 'text-down';
+          return `<div class="legend-value-controls formula-line"${s.hidden ? ' data-off' : ''}>
+              <button type="button" class="tv-btn chart-visibility-toggle" data-fline="${si}" aria-pressed="${!s.hidden}"
+                style="${s.hidden ? '' : `color:${s.color};border-color:${s.color}`}" title="${t(s.name)} ${s.hidden ? '켜기' : '끄기'}">${s.hidden ? '꺼짐' : '켜짐'}</button>
+              <div class="formula-values font-mono num">
+                <span style="color:${s.color};font-weight:700">■ ${t(s.name)}</span>
+                ${s.code ? `<span>${t(s.code)}</span>` : ''}
+                <b>${v === undefined ? '-' : formatMarketPrice(v)}</b>
+                <span class="${cls}">${pct === null ? '' : (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%'}</span>
+              </div>
+            </div>`;
+        }).join('');
+      }
+      document.getElementById('legendFormula').addEventListener('click', e => {
+        const btn = e.target.closest('[data-fline]');
+        if (!btn || !formulaSeries) return;
+        const s = formulaSeries[+btn.dataset.fline];
+        s.hidden = !s.hidden;
+        scheduleRender();
+      });
+
       function updateFloatingLegends() {
+        if (formulaSeries) {
+          document.getElementById('legendPrice').textContent = '';
+          document.getElementById('legendChange').textContent = '';
+          return updateFormulaLegend();
+        }
         const idx = state.mouse.inside
           ? Math.max(0, Math.min(state.candles.length - 1, Math.round(xToIndex(state.mouse.x))))
           : state.candles.length - 1;
@@ -4091,7 +4380,72 @@
         renderSearchResults();
       }
 
+      // 검색창이 '='로 시작하면 수식 입력. 커서 자리의 낱말로 종목을 찾아 고르면 그 자리에 기호가 들어감
+      function formulaInputState() {
+        const input = document.getElementById('searchInput');
+        const text = input.value;
+        if (!/^\s*=/.test(text)) return null;
+        const caret = input.selectionStart ?? text.length;
+        const word = /[^\s=&+\-*/()]*$/.exec(text.slice(0, caret))[0];
+        const after = /^[^\s=&+\-*/()]*/.exec(text.slice(caret))[0];
+        const symbol = normalizeFormula(text);
+        return { text, start: caret - word.length, end: caret + after.length, token: word + after, symbol, parsed: parseFormula(symbol) };
+      }
+      function updateFormulaStar(f = formulaInputState()) {
+        const star = document.getElementById('btnFormulaStar');
+        const show = !!f?.parsed;
+        star.hidden = !show;
+        document.getElementById('searchInput').classList.toggle('has-star', show);
+        const on = show && state.watchlist.includes(f.symbol);
+        star.textContent = on ? '★' : '☆';
+        star.classList.toggle('starred', on);
+        star.setAttribute('aria-pressed', String(on));
+      }
+      function openFormulaChart() {
+        const f = formulaInputState();
+        if (!f?.parsed) return;
+        loadSymbolData(f.symbol, state.timeframe, null);
+        closeDrawer();
+      }
+      function renderFormulaSearch(f) {
+        const el = document.getElementById('searchResultList');
+        document.getElementById('searchStatus').hidden = true;
+        document.getElementById('cmeMarketTools').hidden = true;
+        const t = escapeMarketText;
+        const token = f.token.normalize('NFKC');
+        const isNumber = /^(\d|\d*\.\d*)$/.test(token); // 한 자리 수·소수는 종목을 찾지 않음 (종목코드는 두 자리부터 찾음)
+        const list = token && !isNumber ? findInstruments(readMarketQuery(token)).slice(0, 30) : [];
+        const head = f.parsed
+          ? `<button type="button" class="tv-btn formula-open" data-fopen>▶ 비교 차트 열기 · ${t(f.symbol)}</button>`
+          : `<div class="formula-hint cj-text-muted">수식 입력: 종목 사이에 + − × ÷ ( ) 와 숫자를 쓰고, 비교할 선은 &amp; 로 나눕니다.<br>예) =030200&amp;TSLA/3</div>`;
+        el.innerHTML = head + list.map(meta => {
+          const market = t(meta.cat === 'FUTURES' ? 'Binance 선물' : meta.cat === 'SPOT' ? 'Binance 현물' : meta.exchange);
+          return `<div class="symbol-search-result">
+              <button type="button" data-fpick="${t(meta.symbol)}" class="symbol-search-pick">
+                <span class="symbol-search-heading"><b>${t(meta.ticker || meta.symbol)}</b><span class="symbol-search-exchange">${market}</span></span>
+                <span class="symbol-search-name">${t(meta.name)}</span>
+              </button>
+            </div>`;
+        }).join('');
+        el.querySelector('[data-fopen]')?.addEventListener('click', openFormulaChart);
+        el.querySelectorAll('[data-fpick]').forEach(btn => {
+          btn.addEventListener('mousedown', e => e.preventDefault()); // 입력창 초점(키보드) 유지
+          btn.onclick = () => {
+            const input = document.getElementById('searchInput');
+            const now = formulaInputState() || f;
+            input.value = now.text.slice(0, now.start) + btn.dataset.fpick + now.text.slice(now.end);
+            const caret = now.start + btn.dataset.fpick.length;
+            input.focus();
+            input.setSelectionRange(caret, caret);
+            renderSearchResults();
+          };
+        });
+      }
+
       function renderSearchResults() {
+        const formula = formulaInputState();
+        updateFormulaStar(formula);
+        if (formula) return renderFormulaSearch(formula);
         if (state.searchCat === 'FRIEND') return renderFriendPanel();
         const query = readMarketQuery(document.getElementById('searchInput').value || '');
         const el = document.getElementById('searchResultList');
@@ -4631,6 +4985,19 @@
           const symbol = escapeMarketText(sym);
           const description = escapeMarketText(meta.name + ' · ' + meta.exchange);
           const isCurrent = base === state.symbol && (friend ? state.friendView?.uid === friend.uid : !state.friendView);
+          if (meta.cat === 'FORMULA') {
+            const named = !!formulaNames[base];
+            return `
+            <div data-wl-sym="${symbol}" data-wl-idx="${idx}" class="wl-row group grid grid-cols-12 items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--bg-hover)] transition ${isCurrent ? 'bg-[var(--bg-active)] border-l-2 border-[var(--accent)]' : ''}">
+              <div class="min-w-0 pr-1" style="grid-column: span 11 / span 11">
+                <div class="font-bold cj-text-strong text-xs truncate">${escapeMarketText(meta.name)}</div>
+                <div class="text-[10px] cj-text-muted truncate">${named ? ticker : '비교 차트'}</div>
+              </div>
+              <div class="flex items-center justify-end" style="grid-column: span 1 / span 1">
+                <button data-wl-del="${symbol}" class="hidden group-hover:inline-flex cj-text-muted hover:text-[var(--up)] text-[11px] px-0.5" title="삭제"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+              </div>
+            </div>`;
+          }
           return `
             <div data-wl-sym="${symbol}" data-wl-idx="${idx}" class="wl-row group grid grid-cols-12 items-center px-3 py-2.5 cursor-pointer hover:bg-[var(--bg-hover)] transition ${isCurrent ? 'bg-[var(--bg-active)] border-l-2 border-[var(--accent)]' : ''}">
               <div class="col-span-5 min-w-0 pr-1">
@@ -5746,7 +6113,32 @@
       document.addEventListener('mousedown', closeDrawerFromOutside, true);
       document.getElementById('btnLegendSymbol').onclick = () => openDrawer('search');
       document.getElementById('btnGoToSearch').onclick = () => openDrawer('search');
-      document.getElementById('searchInput').oninput = refreshSearch;
+      document.getElementById('searchInput').oninput = () => (formulaInputState() ? renderSearchResults() : refreshSearch());
+      // 수식 입력 중에 커서만 옮겨도 그 자리 낱말로 다시 찾음
+      for (const type of ['click', 'keyup']) {
+        document.getElementById('searchInput').addEventListener(type, e => {
+          if (e.key === 'Enter' || !formulaInputState()) return;
+          renderSearchResults();
+        });
+      }
+      document.getElementById('searchInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter' && formulaInputState()) { e.preventDefault(); openFormulaChart(); }
+      });
+      document.getElementById('btnFormulaStar').onclick = () => {
+        const f = formulaInputState();
+        if (!f?.parsed) return;
+        toggleWatch(f.symbol);
+        if (state.watchlist.includes(f.symbol)) {
+          const name = prompt('관심종목에 표시할 이름 (비우면 수식 그대로)', formulaNames[f.symbol] || '');
+          setFormulaName(f.symbol, (name || '').trim());
+          if (state.symbol === f.symbol) {
+            document.getElementById('legendSymbol').textContent = formulaNames[f.symbol] || f.symbol;
+            document.getElementById('legendTicker').textContent = formulaNames[f.symbol] ? f.symbol : '';
+          }
+        }
+        updateFormulaStar();
+        document.getElementById('searchInput').focus();
+      };
       document.getElementById('btnSearchClear').onclick = () => {
         const input = document.getElementById('searchInput');
         input.value = '';
