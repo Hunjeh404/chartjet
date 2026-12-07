@@ -3119,6 +3119,13 @@
                 const rows = [...original.children].map(c => c.getBoundingClientRect()).filter(r => r.width && r.height);
                 if (rows.length && Math.max(...rows.map(r => r.top)) < Math.min(...rows.map(r => r.bottom))) copiedNodes[i].style.flexWrap = 'nowrap';
               }
+              // 화면에서 한 줄인 글자는 이미지에서도 줄바꿈 금지 (기기에 따라 글자 폭이 조금 넓게 그려져 '엑시콘'이 '엑시/콘'으로 잘리던 문제)
+              if (!original.children.length && original.textContent.trim()) {
+                const range = document.createRange();
+                range.selectNodeContents(original);
+                const lines = [...range.getClientRects()].filter(r => r.width && r.height);
+                if (lines.length && Math.max(...lines.map(r => r.top)) < Math.min(...lines.map(r => r.bottom))) copiedNodes[i].style.whiteSpace = 'nowrap';
+              }
             }
             const rect = part.getBoundingClientRect();
             Object.assign(copy.style, {
