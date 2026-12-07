@@ -5104,7 +5104,7 @@
       }, { passive: false });
 
       /* ---------- 터치: 이동 · 핀치 확대 · 작도 · 기준점 드래그 ----------
-         - 작도 도구가 켜져 있으면 손가락을 대고 움직여 위치를 맞춘 뒤 떼면 점이 찍힘 (확대경 표시)
+         - 작도 도구가 켜져 있으면 십자선이 떠 있고, 차트 어디서든 끄는 만큼 따라 움직임. 탭하면 십자선 자리에 점이 찍힘
          - 드로잉은 한 번 탭해서 선택한 뒤, 기준점(동그라미)을 끌면 그 점만, 선을 끌면 통째로 이동
          - 그 밖의 한 손가락 드래그는 차트 이동, 두 손가락은 확대/축소 */
       const loupeEl = document.getElementById('loupe');
@@ -5112,6 +5112,7 @@
       const loupeCtx = loupeCanvas.getContext('2d');
       let loupeActive = false;
       let touchState = null;
+      let touchCursor = null; // 모바일 작도 십자선 자리
       let lastChartTap = null;
 
       function showLoupe(on) {
@@ -5154,11 +5155,12 @@
         }
         const p = localPos(e.touches[0].clientX, e.touches[0].clientY);
         const mainPane = state.layout.panes[0];
-        if (state.activeTool !== 'crosshair' && mainPane && p.x < getChartWidth() && p.y <= mainPane.bottom) {
-          touchState = { mode: 'aim', x: p.x, y: p.y };
+        // 작도 중: 차트 어디를 눌러도 십자선은 그 자리에 있고, 끄는 만큼만 따라 움직임
+        if (state.activeTool !== 'crosshair' && mainPane && p.x < getChartWidth()) {
+          if (!touchCursor) showTouchCursor();
+          touchState = { mode: 'aim', start: p, from: { ...touchCursor }, time: Date.now(), moved: false };
           state.mouse.inside = true;
-          showLoupe(true); setUiDim(true);
-          pointerMove(p.x, p.y);
+          setUiDim(true);
           return;
         }
         const area = isTimeAxisPoint(p) ? 'time-axis' : isPriceAxisPoint(p) ? 'price-axis' : isEmptyPlotPoint(p, true) ? 'plot' : null;
@@ -5204,10 +5206,10 @@
           touchState.longPress = 0;
         }
         if (touchState.mode === 'aim') {
-          const mainPane = state.layout.panes[0];
-          touchState.x = Math.max(0, Math.min(getChartWidth() - 1, p.x));
-          touchState.y = Math.max(0, Math.min(mainPane.bottom - 1, p.y));
-          pointerMove(touchState.x, touchState.y);
+          const dx = p.x - touchState.start.x, dy = p.y - touchState.start.y;
+          if (Math.hypot(dx, dy) > 8) touchState.moved = true;
+          touchCursor = clampTouchCursor({ x: touchState.from.x + dx, y: touchState.from.y + dy });
+          pointerMove(touchCursor.x, touchCursor.y);
           return;
         }
         if (touchState.tap) {
@@ -5225,7 +5227,11 @@
         clearTimeout(touchState?.longPress);
         const cancelled = e.type === 'touchcancel';
         if (!cancelled && touchState?.mode === 'aim') {
-          pointerDown(touchState.x, touchState.y, true, true);
+          // 끌지 않고 짧게 탭했을 때만 십자선 자리에 점을 찍음 (손가락 자리 아님)
+          if (!touchState.moved && Date.now() - touchState.time < 350 && !e.touches.length) {
+            touchCursor = clampTouchCursor(touchCursor);
+            pointerDown(touchCursor.x, touchCursor.y, true, true);
+          }
           lastChartTap = null;
         } else if (touchState?.mode === 'pointer') {
           pointerUp();
@@ -5258,7 +5264,21 @@
           state.hoveredDrawingId = null;
           setUiDim(false);
           scheduleRender();
+          showTouchCursor(); // 작도 도구가 켜져 있으면 십자선은 계속 보임
         }
+      }
+
+      // 모바일 작도 십자선: 도구를 고르면 바로 나타남 (직전 자리, 없으면 차트 가운데). 다음 점도 이 자리에서 이어짐
+      function clampTouchCursor({ x, y }) {
+        const pane = state.layout.panes[0];
+        return { x: Math.max(0, Math.min(getChartWidth() - 1, x)), y: Math.max(pane.top, Math.min(pane.bottom - 1, y)) };
+      }
+      function showTouchCursor() {
+        const pane = state.layout.panes[0];
+        if (!IS_COARSE || state.activeTool === 'crosshair' || !pane) return;
+        touchCursor = clampTouchCursor(touchCursor || { x: getChartWidth() / 2, y: (pane.top + pane.bottom) / 2 });
+        state.mouse.inside = true;
+        pointerMove(touchCursor.x, touchCursor.y);
       }
       canvas.addEventListener('touchend', endTouch, { passive: false });
       canvas.addEventListener('touchcancel', endTouch, { passive: false });
@@ -5348,6 +5368,10 @@
         };
         if (hints[tool]) { hintEl.textContent = hints[tool]; hintEl.classList.remove('hidden'); }
         else hintEl.classList.add('hidden');
+        if (IS_COARSE) {
+          if (tool === 'crosshair') state.mouse.inside = false;
+          else showTouchCursor();
+        }
         scheduleRender();
       }
 
