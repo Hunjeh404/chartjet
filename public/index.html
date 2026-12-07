@@ -616,6 +616,10 @@
     #timeframePopup[hidden] { display: none; }
     #timeframePopup .tf-btn { min-width: 0; min-height: 36px; font: 650 10px Pretendard, sans-serif; }
 
+    /* 가격바 오른쪽 위 새로고침 (HTML 버튼이라 이미지 저장에는 안 들어감) */
+    #btnReload { position: absolute; z-index: 21; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--text-secondary); background-color: transparent; }
+    #btnReload:hover { background-color: var(--bg-active); color: var(--accent); }
+    #btnReload svg { width: 15px; height: 15px; }
     #chartCornerControls {
       position: absolute;
       z-index: 21;
@@ -1232,6 +1236,11 @@
         <button type="button" data-tf="1Y" class="tf-btn tv-btn" aria-pressed="false">1Y</button>
       </div>
     </div>
+    <button id="btnReload" type="button" class="tv-btn" aria-label="새로고침" title="새로고침">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>
+      </svg>
+    </button>
     <div id="scaleSettings">
       <div id="chartCornerControls">
       <button id="btnChartScreenshot" type="button" class="tv-btn" aria-label="차트 PNG 저장" title="차트 PNG 저장">
@@ -5868,6 +5877,7 @@
           if (event.detail === 0) timeframeSettings.button.focus();
         };
       });
+      document.getElementById('btnReload').onclick = () => location.reload();
       document.getElementById('btnChartScreenshot').onclick = () => {
         for (const menu of cornerPopups) setCornerPopup(menu, false);
         return saveChartScreenshot();
