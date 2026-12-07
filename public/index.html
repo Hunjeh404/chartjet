@@ -322,7 +322,7 @@
     @keyframes drawerIn { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
     @media (pointer: coarse) {
       #btnLegendToggle { height: 32px; min-width: 32px; }
-      #drawingStyleBar .tv-btn { height: 34px; }
+      #drawingStyleBar .tv-btn { height: 28px; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -701,10 +701,13 @@
       cursor: default;
     }
     #drawingStyleBar.positioned { bottom: auto; translate: none; }
+    /* 위아래 여백 줄임 (화면을 덜 가리게) */
+    #drawingStyleBar { padding-block: 3px; row-gap: 2px; }
     #styleBarDragHandle {
       position: relative;
       flex: 1 0 100%;
-      padding: 3px 24px 4px;
+      padding: 0 24px;
+      line-height: 1.3;
       text-align: center;
       font-weight: 700;
       cursor: grab;
@@ -727,11 +730,11 @@
     #drawingTransparency { width: 72px; max-width: 27vw; accent-color: var(--accent); }
     #drawingTransparencyValue { min-width: 4ch; text-align: right; }
     @media (pointer: coarse) {
-      #drawingTransparency { height: 30px; }
+      #drawingTransparency { height: 24px; }
     }
     #drawingLineStyles { display: flex; gap: 2px; }
     #drawingLineStyles.hidden { display: none; }
-    #drawingLineStyles button { width: 33px; height: 28px; }
+    #drawingLineStyles button { width: 33px; height: 26px; }
     #drawingLineStyles button span { display: block; width: 18px; border-top: 2px solid currentColor; }
     #drawingLineStyles [data-line-style="dashed"] span { border-top-style: dashed; }
     #drawingLineStyles [data-line-style="dotted"] span { border-top-style: dotted; }
@@ -2570,7 +2573,11 @@
       }
 
       function getFibChannelLineEndpoints(d, ratio, chartW) {
-        const p1 = d.points[0], p2 = d.points[1], p3 = d.points[2];
+        // 화면에 보이는 가격 눈금(로그면 로그값)으로 계산해야 로그에서도 채널선이 평행
+        const T = transformPrice;
+        const p1 = { index: d.points[0].index, price: T(d.points[0].price) };
+        const p2 = { index: d.points[1].index, price: T(d.points[1].price) };
+        const p3 = { index: d.points[2].index, price: T(d.points[2].price) };
         const dxIdx = p2.index - p1.index;
         const slope = Math.abs(dxIdx) < 1e-6 ? 0 : (p2.price - p1.price) / dxIdx;
         const baseAtP3 = p1.price + slope * (p3.index - p1.index);
@@ -2582,8 +2589,8 @@
         if (d.extendRight) idxEnd = Math.max(idxEnd, xToIndex(chartW) + 5);
 
         return {
-          idxStart, priceStart: p1.price + slope * (idxStart - p1.index) + offsetPrice,
-          idxEnd, priceEnd: p1.price + slope * (idxEnd - p1.index) + offsetPrice
+          idxStart, priceStart: inverseTransformPrice(p1.price + slope * (idxStart - p1.index) + offsetPrice),
+          idxEnd, priceEnd: inverseTransformPrice(p1.price + slope * (idxEnd - p1.index) + offsetPrice)
         };
       }
 
