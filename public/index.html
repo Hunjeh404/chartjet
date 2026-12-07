@@ -392,6 +392,7 @@
       display: flex;
       height: 100vh;
       height: 100dvh;
+      height: var(--app-h, 100dvh);
     }
     .workspace {
       display: flex;
@@ -2774,6 +2775,20 @@
           });
         }
       }
+
+      // 화면 높이를 직접 재서 페이지 높이로 씀: 안드로이드 앱 모드에서 다른 앱에 갔다 오면
+      // 100dvh가 실제 화면보다 크게 남아 아래(보조지표·시간축)가 화면 밖으로 밀려나는 일이 있음
+      function fitAppHeight() {
+        document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px');
+      }
+      fitAppHeight();
+      window.addEventListener('resize', fitAppHeight);
+      window.addEventListener('pageshow', fitAppHeight);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        // 돌아온 직후엔 크기가 늦게 맞춰지는 경우가 있어 몇 번 다시 잼
+        for (const ms of [0, 250, 800]) setTimeout(fitAppHeight, ms);
+      });
 
       function resizeCanvas() {
         const w = Math.max(1, containerEl.clientWidth);
