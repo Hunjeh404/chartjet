@@ -1018,6 +1018,7 @@
         <div id="searchCatPills" class="flex items-center gap-1 flex-wrap" role="group" aria-label="시장 선택">
           <button type="button" data-cat="ALL" class="cat-pill tv-btn active px-2 py-1 text-[11px]" aria-pressed="true">전체</button>
           <button type="button" data-cat="INDEX" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">지수</button>
+          <button type="button" data-cat="FX" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">환율</button>
           <button type="button" data-cat="US" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">미국</button>
           <button type="button" data-cat="KR" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">한국</button>
           <button type="button" data-cat="COIN" class="cat-pill tv-btn px-2 py-1 text-[11px]" aria-pressed="false">코인</button>
@@ -1402,11 +1403,11 @@
 
       // 검색 카테고리 → 시장
       const CAT_GROUPS = {
-        INDEX: ['INDEX'], US: ['US'], KR: ['KOSPI', 'KOSDAQ'], COIN: ['SPOT', 'FUTURES', 'UPBIT'], CME: ['CME'], FRIEND: ['FRIEND']
+        INDEX: ['INDEX'], FX: ['FX'], US: ['US'], KR: ['KOSPI', 'KOSDAQ'], COIN: ['SPOT', 'FUTURES', 'UPBIT'], CME: ['CME'], FRIEND: ['FRIEND']
       };
       const MARKET_LABELS = {
         SPOT: '바이낸스 현물', FUTURES: '바이낸스 선물', UPBIT: '업비트',
-        KOSPI: '코스피', KOSDAQ: '코스닥', US: '미국', CME: 'CME 그룹', INDEX: '지수'
+        KOSPI: '코스피', KOSDAQ: '코스닥', US: '미국', CME: 'CME 그룹', INDEX: '지수', FX: '환율'
       };
       const KRX_LISTINGS = 'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/master/data/listing/krx/';
       const US_LISTINGS = [
@@ -1527,9 +1528,25 @@
         ['IDX:DJI', 'Dow Jones Industrial Average', 'S&P DJI', '^DJI', 0, ['DJI', 'DOW', '다우', '다우존스']],
         ['IDX:RUT', 'Russell 2000', 'FTSE Russell', '^RUT', 0, ['RUT', '러셀', '러셀2000']],
         ['IDX:SOX', 'PHLX Semiconductor', 'NASDAQ', '^SOX', 0, ['SOX', '필라델피아반도체', '반도체지수']],
-        ['IDX:VIX', 'CBOE Volatility Index', 'Cboe', '^VIX', 15, ['VIX', '변동성지수', '공포지수']]
+        ['IDX:VIX', 'CBOE Volatility Index', 'Cboe', '^VIX', 15, ['VIX', '변동성지수', '공포지수']],
+        ['IDX:DXY', '달러 인덱스', 'ICE', 'DX-Y.NYB', 0, ['DXY', '달러인덱스', '달러지수', 'US Dollar Index']]
       ]) {
         addInstrument({ symbol, ticker: symbol.replace('IDX:', ''), name, cat: 'INDEX', exchange, relay, delay, aliases, decimals: 2 });
+      }
+      // 환율 (야후 기호)
+      for (const [pair, name, relay, decimals, aliases] of [
+        ['USDKRW', '원/달러', 'KRW=X', 2, ['원달러', '달러원', '달러', 'USD/KRW']],
+        ['JPYKRW', '원/엔', 'JPYKRW=X', 3, ['원엔', '엔원', '엔화', 'JPY/KRW']],
+        ['EURKRW', '원/유로', 'EURKRW=X', 2, ['원유로', '유로원', 'EUR/KRW']],
+        ['CNYKRW', '원/위안', 'CNYKRW=X', 3, ['원위안', '위안원', '위안화', 'CNY/KRW']],
+        ['USDJPY', '엔/달러', 'JPY=X', 3, ['달러엔', '엔달러', 'USD/JPY']],
+        ['EURUSD', '유로/달러', 'EURUSD=X', 4, ['유로달러', 'EUR/USD']],
+        ['GBPUSD', '파운드/달러', 'GBPUSD=X', 4, ['파운드', 'GBP/USD']],
+        ['USDCNY', '위안/달러', 'CNY=X', 4, ['달러위안', 'USD/CNY']],
+        ['AUDUSD', '호주달러/달러', 'AUDUSD=X', 4, ['호주달러', 'AUD/USD']],
+        ['USDCHF', '프랑/달러', 'CHF=X', 4, ['스위스프랑', 'USD/CHF']]
+      ]) {
+        addInstrument({ symbol: 'FX:' + pair, ticker: pair, name, cat: 'FX', exchange: '외환', relay, delay: 0, aliases, decimals });
       }
 
       const CME_PRODUCTS = [
