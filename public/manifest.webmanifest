@@ -1,6 +1,6 @@
 {
-  "name": "cHartJet 차트젯",
-  "short_name": "차트젯",
+  "name": "cHart Jet",
+  "short_name": "cHart Jet",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
