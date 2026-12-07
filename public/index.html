@@ -645,6 +645,10 @@
     }
     #chartCornerControls .tv-btn:focus-visible { outline-offset: -2px; }
     #chartCornerControls svg { width: 16px; height: 16px; }
+    /* 이미지 저장 뒤 고르는 팝업: 저장 / 공유 */
+    #savePopup { position: absolute; z-index: 31; right: 5px; bottom: calc(var(--time-axis-height) + 5px); width: 150px; padding: 4px; border-radius: 8px; display: flex; flex-direction: column; gap: 2px; cursor: default; }
+    #savePopup[hidden] { display: none; }
+    #savePopup .tv-btn { min-height: 38px; justify-content: flex-start; padding: 0 12px; font-size: 13px; }
     #scaleSettingsPopup {
       position: absolute;
       z-index: 31;
@@ -1214,6 +1218,10 @@
       <button id="btnStyleClone" class="tv-btn px-2 h-6" title="복제">복제</button>
       <button id="btnStyleDelete" class="tv-btn px-2 h-6 text-[var(--up)]">삭제</button>
     </div>
+    <div id="savePopup" class="cj-popover" role="menu" aria-label="차트 이미지" hidden>
+      <button id="btnSaveImage" type="button" class="tv-btn" role="menuitem">갤러리에 저장</button>
+      <button id="btnShareImage" type="button" class="tv-btn" role="menuitem">공유</button>
+    </div>
     <div id="colorPopover" class="cj-popover" role="dialog" aria-label="선 색 고르기" hidden>
       <div id="cpSwatches" class="cp-swatches"></div>
       <div id="cpCustom" hidden>
@@ -1247,7 +1255,7 @@
     </button>
     <div id="scaleSettings">
       <div id="chartCornerControls">
-      <button id="btnChartScreenshot" type="button" class="tv-btn" aria-label="차트 PNG 저장" title="차트 PNG 저장">
+      <button id="btnChartScreenshot" type="button" class="tv-btn" aria-label="차트 이미지 저장" title="차트 이미지 저장">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 7.5h4l1.6-2.7h6.8L17 7.5h4v11.7H3z"/>
           <circle cx="12" cy="13" r="3.1"/>
@@ -3238,35 +3246,21 @@
         }
       }
 
+      // 오른쪽 아래 모서리(가격축 × 시간축)에 캡처한 날짜·시각을 초까지 두 줄로
       function paintExportLogo(exportCtx) {
         const theme = C();
         const { width, height, rightAxisWidth, bottomAxisHeight } = state.layout;
-        const y = height - bottomAxisHeight / 2;
-        const inset = 5;
+        const now = new Date(), two = n => String(n).padStart(2, '0');
+        const date = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+        const time = `${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`;
+        const inset = 5, x = width - inset, mid = height - bottomAxisHeight / 2;
         exportCtx.save();
         exportCtx.fillStyle = theme.text;
-        exportCtx.font = '700 12px Pretendard, sans-serif';
+        exportCtx.font = '600 9px Pretendard, sans-serif';
         exportCtx.textAlign = 'right';
         exportCtx.textBaseline = 'middle';
-        const text = 'cHartJet';
-        const textRight = width - inset;
-        const markX = textRight - exportCtx.measureText(text).width - 16;
-        if (markX >= width - rightAxisWidth + 1) {
-          exportCtx.strokeStyle = theme.accent;
-          exportCtx.lineWidth = 1.15;
-          exportCtx.lineCap = 'round';
-          exportCtx.lineJoin = 'round';
-          exportCtx.beginPath();
-          exportCtx.moveTo(markX + 1, y + 4);
-          exportCtx.lineTo(markX + 5, y);
-          exportCtx.lineTo(markX + 8, y + 1);
-          exportCtx.lineTo(markX + 12, y - 4);
-          exportCtx.moveTo(markX + 9, y - 4);
-          exportCtx.lineTo(markX + 12, y - 4);
-          exportCtx.lineTo(markX + 12, y - 1);
-          exportCtx.stroke();
-        }
-        exportCtx.fillText(text, textRight, y + 0.5, rightAxisWidth - 2 * inset);
+        exportCtx.fillText(date, x, mid - 5, rightAxisWidth - 2 * inset);
+        exportCtx.fillText(time, x, mid + 5.5, rightAxisWidth - 2 * inset);
         exportCtx.restore();
       }
 
@@ -3305,31 +3299,66 @@
           }
 
           const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-          const filename = `cHartJet-${state.symbol}-${state.timeframe}-${timestamp}.png`;
+          const filename = `cHartJet-${state.symbol}-${state.timeframe}-${timestamp}.jpg`;
           for (const region of legend) {
             if (region && region.y > screenH / 2) region.y += height - screenH; // 아래쪽(봉 주기 표시)은 새 높이의 바닥에 맞춤
             await paintCapturedLegend(exportCtx, region, scale);
           }
-          const blob = await new Promise(resolve => screenshot.toBlob(resolve, 'image/png'));
-          if (!blob) throw new Error('PNG encoding failed');
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          try {
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-          } finally {
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 30000);
-          }
-          showToast('저장되었습니다.', { top: true });
+          // 캔버스가 불투명(alpha: false)이라 JPG로 바로 저장 (PNG보다 용량이 훨씬 작음)
+          const blob = await new Promise(resolve => screenshot.toBlob(resolve, 'image/jpeg', 0.92));
+          if (!blob) throw new Error('JPG encoding failed');
+          // 공유를 지원하면 저장/공유를 고르는 팝업, 아니면 바로 저장
+          const file = new File([blob], filename, { type: 'image/jpeg' });
+          if (navigator.canShare?.({ files: [file] })) openSavePopup(blob, file, filename);
+          else downloadImage(blob, filename);
         } catch {
-          showToast('차트 PNG를 저장하지 못했습니다.');
+          showToast('차트 이미지를 저장하지 못했습니다.');
         } finally {
           button.disabled = !state.candles.length;
         }
       }
+
+      function downloadImage(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        try {
+          link.href = url;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+        } finally {
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+        }
+        showToast('저장되었습니다.', { top: true });
+      }
+
+      const savePopup = document.getElementById('savePopup');
+      let savedImage = null;
+      function openSavePopup(blob, file, filename) {
+        savedImage = { blob, file, filename };
+        savePopup.hidden = false;
+      }
+      function closeSavePopup() { savePopup.hidden = true; savedImage = null; }
+      document.getElementById('btnSaveImage').onclick = () => {
+        const image = savedImage;
+        closeSavePopup();
+        if (image) downloadImage(image.blob, image.filename);
+      };
+      document.getElementById('btnShareImage').onclick = () => {
+        const image = savedImage;
+        closeSavePopup();
+        if (!image) return;
+        navigator.share({ files: [image.file] }).catch(e => {
+          if (e?.name !== 'AbortError') showToast('공유하지 못했습니다.');
+        });
+      };
+      for (const type of ['mousedown', 'touchstart']) {
+        document.addEventListener(type, e => {
+          if (!savePopup.hidden && !e.target.closest('#savePopup, #btnChartScreenshot')) closeSavePopup();
+        }, { capture: true, passive: true });
+      }
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && !savePopup.hidden) closeSavePopup(); });
 
       function drawMainPane(pane, chartW, range, startIdx, endIdx, interactive) {
         const theme = C();
