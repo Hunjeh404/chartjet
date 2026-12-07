@@ -2070,13 +2070,14 @@
           if (tf === '1Y' && !relay) incoming = groupByYear(incoming);
           if (!incoming.length) throw new Error('캔들 없음');
           if (refresh) {
+            // 갱신 응답이 덮는 구간(첫 봉부터 끝까지)은 통째로 새 값으로 바꿈.
+            // 진행 중인 봉은 시각이 '지금'으로 찍혀 매번 달라지므로, 시각이 같은 봉만 바꾸면 같은 봉이 여러 개 쌓임
             const old = state.candles;
-            const oldEnd = old[old.length - 1].time;
-            const first = old[0].time;
-            if (state.scrollOffset > 0) state.scrollOffset += incoming.filter(c => c.time > oldEnd).length;
-            const merged = new Map(old.map(c => [c.time, c]));
-            for (const c of incoming) if (c.time >= first) merged.set(c.time, c);
-            incoming = [...merged.values()].sort((a, b) => a.time - b.time);
+            // 응답의 첫 봉은 조회 시작일에 걸쳐 일부만 담길 수 있어 둘째 봉부터 씀
+            const from = Math.max(old[0].time, incoming[Math.min(1, incoming.length - 1)].time);
+            const merged = [...old.filter(c => c.time < from), ...incoming.filter(c => c.time >= from)];
+            if (state.scrollOffset > 0) state.scrollOffset += Math.max(0, merged.length - old.length);
+            incoming = merged;
           }
           updateChartCandles(incoming, meta);
           setSource('live', meta);
