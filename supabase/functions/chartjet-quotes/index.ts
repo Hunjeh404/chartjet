@@ -119,6 +119,39 @@ async function quote(symbol: string) {
   return data;
 }
 
+// 여러 종목을 한 번에 (야후 spark: 한 번에 최대 20종목). 종목마다 따로 동시에 부르면 일부가 거절돼 빠졌음
+async function quotesFor(list: string[]) {
+  const quotes: Record<string, number[]> = {};
+  const need: string[] = [];
+  for (const s of list) {
+    const hit = quoteCache.get(s);
+    if (hit && Date.now() - hit.at < 30000) quotes[s] = hit.data; else need.push(s);
+  }
+  const chunks: string[][] = [];
+  for (let i = 0; i < need.length; i += 20) chunks.push(need.slice(i, i + 20));
+  await Promise.all(chunks.map(async chunk => {
+    try {
+      const url = 'https://query1.finance.yahoo.com/v8/finance/spark?symbols=' + chunk.map(encodeURIComponent).join(',') + '&range=1d&interval=1d';
+      const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error('yahoo spark ' + res.status);
+      const body = await res.json();
+      for (const s of chunk) {
+        const d = body?.[s];
+        const price = [...(d?.close || [])].reverse().find((v: number) => v > 0), prev = d?.chartPreviousClose ?? d?.previousClose;
+        if (price > 0 && prev > 0) { quotes[s] = [price, prev]; quoteCache.set(s, { at: Date.now(), data: quotes[s] }); }
+      }
+    } catch (e) { console.warn('spark failed', chunk.length, String(e)); }
+  }));
+  // 묶음에서 빠진 종목만 하나씩 (4개씩 차례로, 한꺼번에 몰리지 않게)
+  const missing = need.filter(s => !quotes[s]);
+  for (let i = 0; i < missing.length; i += 4) {
+    await Promise.all(missing.slice(i, i + 4).map(async s => { try { quotes[s] = await quote(s); } catch { /* 화면에서 '–' */ } }));
+  }
+  const failed = list.filter(s => !quotes[s]);
+  if (failed.length) console.warn('quotes missing', failed.join(','));
+  return quotes;
+}
+
 const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9.=^-]{0,24}$/;
 
 Deno.serve(async req => {
@@ -130,10 +163,8 @@ Deno.serve(async req => {
     if (!me.allowed) return json({ error: 'forbidden', email: me.email }, 403);
     if (body.action === 'check') return json({ allowed: true, email: me.email });
     if (body.action === 'quotes') {
-      const list = [...new Set((Array.isArray(body.symbols) ? body.symbols : []).map(String).filter(s => SYMBOL_RE.test(s)))].slice(0, 60);
-      const quotes: Record<string, number[]> = {};
-      await Promise.all(list.map(async s => { try { quotes[s] = await quote(s); } catch { /* 빠진 종목은 화면에서 '–' */ } }));
-      return json({ quotes });
+      const list = [...new Set((Array.isArray(body.symbols) ? body.symbols : []).map(String).filter(s => SYMBOL_RE.test(s)))].slice(0, 200);
+      return json({ quotes: await quotesFor(list) });
     }
     const symbol = String(body.symbol || '');
     if (!SYMBOL_RE.test(symbol) || !TF[body.tf]) return json({ error: 'bad request' }, 400);
