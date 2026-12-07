@@ -874,6 +874,9 @@
     .friend-row > .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .friend-row small { font-size: 10px; color: var(--text-secondary); }
     .friend-row .tv-btn { padding: 2px 8px; font-size: 11px; flex-shrink: 0; }
+    /* 시장 선택 탭: 한 줄에 다 들어가게 좁게 */
+    #searchCatPills { gap: 1px; flex-wrap: nowrap; }
+    #searchCatPills .cat-pill { padding-inline: 5px; flex-shrink: 0; }
     .friend-toggle { min-height: 28px; padding: 0; text-align: left; color: inherit; font: inherit; background: none; border: 0; cursor: pointer; }
     .friend-toggle .caret { display: inline-block; width: 12px; color: var(--text-secondary); }
     .friend-search-head { padding: 10px 12px 4px; font-size: 11px; font-weight: 700; color: var(--text-secondary); border-top: 1px solid var(--border-color); }
