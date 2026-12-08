@@ -908,6 +908,31 @@
     #searchInput.has-star { padding-right: 52px; }
     .formula-hint { padding: 10px 12px; font-size: 11px; line-height: 1.55; }
     .formula-open { display: block; width: 100%; text-align: left; padding: 9px 12px; font-size: 12px; font-weight: 700; color: var(--accent); word-break: break-all; }
+    /* 폰·태블릿 세로 화면: 왼쪽 도구 막대를 화면 맨 아래 가로 막대로 */
+    @media (orientation: portrait) and (pointer: coarse) {
+      :root { --rail-bar-h: 44px; }
+      .workspace { flex-direction: column; }
+      .workspace > main { flex: 1 1 0; min-height: 0; }
+      #leftRail {
+        order: 2;
+        width: 100%;
+        height: auto;
+        flex-direction: row;
+        align-items: center;
+        padding: 0 4px env(safe-area-inset-bottom);
+        gap: 2px;
+        border-right: 0;
+        border-top: 1px solid var(--border-color);
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
+      /* 버튼이 한 줄에 다 들어가게 같은 폭으로 나눔 (도구 묶음 안의 버튼 6개: 십자선·최근 3개·전체·자석) */
+      #toolColumn { flex-direction: row; width: auto; gap: 2px; flex: 6 1 0; min-width: 0; }
+      #leftRail > .h-px, #leftRail .w-6.h-px { width: 1px; height: 22px; margin: 0 2px; flex: none; }
+      #leftRail > .mt-auto { margin-top: 0; margin-left: auto; }
+      #leftRail .rail-btn, body.compact-rail #leftRail .rail-btn { flex: 1 1 0; width: auto; min-width: 0; height: var(--rail-bar-h); border-radius: 0; }
+      #leftDrawer, #leftDrawer.flex { position: absolute; left: 0; top: 0; bottom: calc(var(--rail-bar-h) + 1px + env(safe-area-inset-bottom)); z-index: 40; max-width: 100%; height: auto; }
+    }
 </style>
 </head>
 <body>
@@ -5803,8 +5828,14 @@
         toolsMenu.hidden = false;
         allToolsBtn.setAttribute('aria-expanded', 'true');
         const r = allToolsBtn.getBoundingClientRect();
-        toolsMenu.style.left = (r.right + 6) + 'px';
-        toolsMenu.style.top = Math.max(8, Math.min(innerHeight - toolsMenu.offsetHeight - 8, r.top - 8)) + 'px';
+        if (getComputedStyle(document.getElementById('leftRail')).flexDirection === 'row') {
+          // 도구 막대가 아래 가로 막대일 때(세로 화면)는 버튼 위로 띄움
+          toolsMenu.style.left = Math.max(8, Math.min(innerWidth - toolsMenu.offsetWidth - 8, r.left)) + 'px';
+          toolsMenu.style.top = Math.max(8, r.top - toolsMenu.offsetHeight - 6) + 'px';
+        } else {
+          toolsMenu.style.left = (r.right + 6) + 'px';
+          toolsMenu.style.top = Math.max(8, Math.min(innerHeight - toolsMenu.offsetHeight - 8, r.top - 8)) + 'px';
+        }
       }
       allToolsBtn.onclick = () => (toolsMenu.hidden ? openToolsMenu() : closeToolsMenu());
       for (const type of ['mousedown', 'touchstart']) {
