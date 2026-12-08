@@ -554,7 +554,8 @@
       border-radius: 3px;
       font-size: 9px;
       font-weight: 700;
-      padding: 1px 4px;
+      /* 글꼴의 아래 여백(디센더) 때문에 글자가 위로 떠 보여 위를 조금 더 띄움: 상하좌우 여백을 비슷하게 */
+      padding: 1.4px 4px 0.6px;
     }
     #btnLegendToggle { flex: none; width: 27px; height: 27px; }
     .legend-content { display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0; }
@@ -887,7 +888,7 @@
     .wl-dragging { position: relative; z-index: 5; background: var(--bg-panel) !important; box-shadow: var(--shadow-popover); opacity: 0.95; transition: none !important; pointer-events: none; }
     .wl-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
     .wl-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
-    .legend-friend { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--bg-active); color: var(--accent); font-weight: 600; white-space: nowrap; }
+    .legend-friend { font-size: 10px; padding: 1px 3px 2px; border-radius: 4px; background: var(--bg-active); color: var(--accent); font-weight: 600; white-space: nowrap; }
     .friend-section { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .friend-section h3 { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
     .friend-row { display: flex; align-items: center; gap: 6px; font-size: 12px; min-height: 28px; }
