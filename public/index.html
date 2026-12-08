@@ -495,6 +495,8 @@
         -1px 0 var(--bg-canvas), 1px 0 var(--bg-canvas), 0 -1px var(--bg-canvas), 0 1px var(--bg-canvas),
         -1px -1px var(--bg-canvas), 1px -1px var(--bg-canvas), -1px 1px var(--bg-canvas), 1px 1px var(--bg-canvas);
     }
+    /* 이평선 항목·비교선 이름은 버튼이라 브라우저 기본값(text-shadow: none)을 덮어 윤곽선을 이어받음 */
+    #floatingLegend #legendMaRow button, #floatingLegend .formula-swatch { text-shadow: inherit; }
     #floatingLegend .chart-visibility-toggle, #floatingLegend #btnLegendToggle,
     #floatingLegend #dataSourceBadge {
       background: var(--bg-panel);
