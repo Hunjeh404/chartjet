@@ -3408,7 +3408,13 @@
             for (const row of document.querySelectorAll('#legendFormula .formula-line:not([data-off]) .formula-values')) {
               groups.push({ box: row, parts: [...row.children], opaque: true, shiftTo: row.parentElement });
             }
-          } else groups.push({ box: ohlc, parts: [...ohlc.children], opaque: true, shiftTo: ohlc.parentElement });
+          } else {
+            groups.push({ box: ohlc, parts: [...ohlc.children], opaque: true, shiftTo: ohlc.parentElement });
+            // 이평선: 켜져 있는 것만, 꺼진 항목·설정 버튼은 빼고 붙여서
+            const maRow = document.getElementById('legendMaRow');
+            const maOn = [...maRow.querySelectorAll('[data-ma-toggle][aria-pressed="true"]')];
+            if (maOn.length) groups.push({ box: maRow, parts: maOn, opaque: true, shiftTo: maRow.parentElement, compact: true });
+          }
         }
 
         const timeframe = document.getElementById('timeframeLabel');
@@ -3420,12 +3426,23 @@
 
       // 그룹이 놓일 자리. shiftTo가 있으면 이미지에 안 나오는 왼쪽 버튼 자리까지 당겨 붙이고,
       // 넓어진 만큼 (가로로 잘려 있던) 글자를 더 보여 줌. dx는 내용을 옮기는 거리
-      function legendGroupPlace({ box, shiftTo }) {
+      // compact면 parts에 없는 항목(꺼진 이평선·설정 버튼)을 빼고 그 폭만큼 뒤 항목을 당김 (shifts: 항목별 당길 거리)
+      function legendGroupPlace({ box, shiftTo, parts, compact }) {
         const v = box.getBoundingClientRect();
-        if (!shiftTo || !v.width) return { left: v.left, top: v.top, width: v.width, height: v.height, right: v.right, bottom: v.bottom, dx: 0 };
+        const shifts = new Map();
+        if (!shiftTo || !v.width) return { left: v.left, top: v.top, width: v.width, height: v.height, right: v.right, bottom: v.bottom, dx: 0, shifts };
+        let removed = 0;
+        if (compact) {
+          const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
+          for (const child of box.children) {
+            if (parts.includes(child)) shifts.set(child, removed);
+            else removed += child.getBoundingClientRect().width + gap;
+          }
+        }
         const row = shiftTo.getBoundingClientRect();
-        const width = Math.min(Math.max(v.width, box.scrollWidth + 1), row.right - row.left); // scrollWidth는 정수로 깎여 마지막 글자가 잘릴 수 있음
-        return { left: row.left, top: v.top, width, height: v.height, right: row.left + width, bottom: v.bottom, dx: row.left - (v.left - box.scrollLeft) };
+        const content = Math.max(v.width, box.scrollWidth + 1) - removed; // scrollWidth는 정수로 깎여 마지막 글자가 잘릴 수 있음
+        const width = Math.min(content, row.right - row.left);
+        return { left: row.left, top: v.top, width, height: v.height, right: row.left + width, bottom: v.bottom, dx: row.left - (v.left - box.scrollLeft), shifts };
       }
 
       function captureLegendRegion(chart, groups) {
@@ -3453,6 +3470,7 @@
             backgrounds.push({ color, x: viewport.left - chart.left, y: viewport.top - chart.top, width: viewport.width, height: viewport.height });
           }
           for (const part of parts) {
+            const partDx = dx - (viewport.shifts.get(part) || 0);
             const copy = part.cloneNode(true);
             const originalNodes = [part, ...part.querySelectorAll('*')];
             const copiedNodes = [copy, ...copy.querySelectorAll('*')];
@@ -3479,7 +3497,7 @@
             const rect = part.getBoundingClientRect();
             Object.assign(copy.style, {
               position: 'absolute', boxSizing: 'border-box', margin: '0',
-              left: (rect.left + dx - viewport.left) + 'px', top: (rect.top - viewport.top) + 'px',
+              left: (rect.left + partDx - viewport.left) + 'px', top: (rect.top - viewport.top) + 'px',
               width: rect.width + 'px', height: rect.height + 'px',
               minWidth: '0', maxWidth: 'none'
             });
@@ -3497,7 +3515,7 @@
                 text: node.textContent.replace(/\s+/g, ' ').trim(),
                 color: css.color, font: `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`,
                 spacing: css.letterSpacing,
-                x: bounds.left + dx - chart.left, y: bounds.top - chart.top + bounds.height / 2,
+                x: bounds.left + partDx - chart.left, y: bounds.top - chart.top + bounds.height / 2,
                 clip: [viewport.left - chart.left, viewport.top - chart.top, viewport.width, viewport.height]
               });
             }
@@ -6603,7 +6621,9 @@
           friendsLive = true;
           loadFriends().catch(() => {});
           adminCall('list').then(() => { document.getElementById('btnAdmin').hidden = false; }).catch(() => {});
-          if (relaySymbol(getSymbolMeta(state.symbol))) loadSymbolData(state.symbol, state.timeframe);
+          // 로그인 전에 실패한 중계 시세를 다시 받음 (수식 비교 차트도 중계 종목을 씀)
+          const currentMeta = getSymbolMeta(state.symbol);
+          if (relaySymbol(currentMeta) || currentMeta.formula) loadSymbolData(state.symbol, state.timeframe);
         } catch (error) {
           if (error.status === 403) {
             showGate((error.data?.email || '이 계정') + ' 계정은 사용 권한이 없습니다.', '다른 계정으로 로그인', async () => {
