@@ -3463,11 +3463,16 @@
           if (!viewport.width || !viewport.height) continue;
           const clip = document.createElement('div');
           clip.style.cssText = `position:absolute;overflow:hidden;left:${viewport.left - chart.left - x}px;top:${viewport.top - chart.top - y}px;width:${viewport.width}px;height:${viewport.height}px`;
+          // 화면의 값 상자처럼 배경·테두리·둥근 모서리까지
+          const boxStyle = getComputedStyle(group.box);
+          const border = parseFloat(boxStyle.borderTopWidth) > 0 && boxStyle.borderTopStyle !== 'none'
+            ? { width: parseFloat(boxStyle.borderTopWidth), color: boxStyle.borderTopColor } : null;
+          const radius = parseFloat(boxStyle.borderTopLeftRadius) || 5;
           if (opaque) {
-            const color = getComputedStyle(group.box).backgroundColor || C().bg;
+            const color = boxStyle.backgroundColor || C().bg;
             clip.style.backgroundColor = color;
-            clip.style.borderRadius = '5px';
-            backgrounds.push({ color, x: viewport.left - chart.left, y: viewport.top - chart.top, width: viewport.width, height: viewport.height });
+            clip.style.borderRadius = radius + 'px';
+            backgrounds.push({ color, border, radius, x: viewport.left - chart.left, y: viewport.top - chart.top, width: viewport.width, height: viewport.height });
           }
           for (const part of parts) {
             const partDx = dx - (viewport.shifts.get(part) || 0);
@@ -3520,6 +3525,11 @@
               });
             }
           }
+          if (opaque && border) {
+            const frame = document.createElement('div');
+            frame.style.cssText = `position:absolute;inset:0;box-sizing:border-box;border:${border.width}px solid ${border.color};border-radius:${radius}px`;
+            clip.appendChild(frame);
+          }
           container.appendChild(clip);
         }
         return { markup: new XMLSerializer().serializeToString(container), x, y, width, height, textRuns, backgrounds };
@@ -3556,7 +3566,17 @@
         }
         for (const box of backgrounds) {
           target.fillStyle = box.color;
-          target.fillRect(box.x, box.y, box.width, box.height);
+          target.beginPath();
+          target.roundRect(box.x, box.y, box.width, box.height, box.radius);
+          target.fill();
+          if (box.border) {
+            const w = box.border.width;
+            target.strokeStyle = box.border.color;
+            target.lineWidth = w;
+            target.beginPath();
+            target.roundRect(box.x + w / 2, box.y + w / 2, box.width - w, box.height - w, Math.max(0, box.radius - w / 2));
+            target.stroke();
+          }
         }
         for (const run of textRuns) {
           target.save();
