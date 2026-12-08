@@ -482,6 +482,9 @@
       min-width: 0;
       pointer-events: none;
       text-shadow: 0 0 2px var(--bg-canvas), 0 0 4px var(--bg-canvas);
+      --legend-outline:
+        -1px 0 var(--bg-canvas), 1px 0 var(--bg-canvas), 0 -1px var(--bg-canvas), 0 1px var(--bg-canvas),
+        -1px -1px var(--bg-canvas), 1px -1px var(--bg-canvas), -1px 1px var(--bg-canvas), 1px 1px var(--bg-canvas);
     }
     #floatingLegend button, #legendOhlc, #legendMaRow { pointer-events: auto; }
     #floatingLegend .cj-glass, #floatingLegend button, #floatingLegend #dataSourceBadge {
@@ -491,10 +494,10 @@
     #floatingLegend #legendOhlc, #floatingLegend #legendMaRow, #floatingLegend .formula-values {
       background: transparent;
       border-color: transparent;
-      text-shadow:
-        -1px 0 var(--bg-canvas), 1px 0 var(--bg-canvas), 0 -1px var(--bg-canvas), 0 1px var(--bg-canvas),
-        -1px -1px var(--bg-canvas), 1px -1px var(--bg-canvas), -1px 1px var(--bg-canvas), 1px 1px var(--bg-canvas);
+      text-shadow: var(--legend-outline);
     }
+    /* 요약 줄(종목명·티커·현재가·등락률)도 같은 윤곽선. 버튼이라 브라우저 기본값(없음)을 덮음 */
+    #floatingLegend #btnLegendSymbol { text-shadow: var(--legend-outline); }
     /* 이평선 항목·비교선 이름은 버튼이라 브라우저 기본값(text-shadow: none)을 덮어 윤곽선을 이어받음 */
     #floatingLegend #legendMaRow button, #floatingLegend .formula-swatch { text-shadow: inherit; }
     #floatingLegend .chart-visibility-toggle, #floatingLegend #btnLegendToggle,
