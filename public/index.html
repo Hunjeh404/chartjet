@@ -4528,11 +4528,17 @@
         star.classList.toggle('starred', on);
         star.setAttribute('aria-pressed', String(on));
       }
+      // 검색으로 차트를 열면 검색어를 지움 (다음 검색 때 지우지 않아도 되게)
+      function clearSearchInput() {
+        document.getElementById('searchInput').value = '';
+        refreshSearch();
+      }
       function openFormulaChart() {
         const f = formulaInputState();
         if (!f?.parsed) return;
         loadSymbolData(f.symbol, state.timeframe, null);
         closeDrawer();
+        clearSearchInput();
       }
       function renderFormulaSearch(f) {
         const el = document.getElementById('searchResultList');
@@ -4635,6 +4641,7 @@
           btn.onclick = () => {
             loadSymbolData(btn.dataset.pickSym, state.timeframe, null);
             closeDrawer();
+            clearSearchInput();
           };
         });
         el.querySelectorAll('[data-star-sym]').forEach(btn => {
@@ -4817,6 +4824,7 @@
             const f = parseFriendEntry(b.dataset.fchart);
             loadSymbolData(f.symbol, state.timeframe, { uid: f.uid, name: friendName(f.uid) });
             closeDrawer();
+            clearSearchInput();
           };
         });
         el.querySelectorAll('[data-fstar]').forEach(b => {
