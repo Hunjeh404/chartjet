@@ -3889,6 +3889,21 @@
             ctx.fillText(formatPrice(d.points[0].price), chartW + 5, y);
             ctx.restore();
           }
+          // 선택한 네모: 상단·하단 가격표
+          const sel = interactive && state.drawings.find(x => x.id === state.selectedDrawingId);
+          if (sel && sel.type === 'rect' && sel.points.length === 2) {
+            for (const p of [sel.points[0].price, sel.points[1].price]) {
+              const y = priceToY(p, pane, range);
+              if (y < pane.top || y > pane.bottom) continue;
+              ctx.save();
+              ctx.fillStyle = drawingColor(sel, theme);
+              ctx.fillRect(chartW + 1, y - 9, state.layout.rightAxisWidth - 2, 18);
+              ctx.fillStyle = theme.priceTagText;
+              ctx.font = '600 ' + axisFont + 'px Pretendard, sans-serif';
+              ctx.fillText(formatPrice(p), chartW + 5, y);
+              ctx.restore();
+            }
+          }
         }
 
         if (formulaSeries) drawFormulaTags(pane, chartW, range);
