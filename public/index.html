@@ -763,6 +763,10 @@
     #drawingLineStyles button span { display: block; width: 18px; border-top: 2px solid currentColor; }
     #drawingLineStyles [data-line-style="dashed"] span { border-top-style: dashed; }
     #drawingLineStyles [data-line-style="dotted"] span { border-top-style: dotted; }
+    #drawingLineWidths { display: flex; gap: 2px; }
+    #drawingLineWidths.hidden { display: none; }
+    #drawingLineWidths button { width: 28px; height: 26px; }
+    #drawingLineWidths button span { display: block; width: 16px; border-top: solid currentColor; }
     @media (max-width: 940px) {
       #legendOhlc { padding-block: 1px; }
     }
@@ -1261,6 +1265,12 @@
         <button type="button" data-line-style="solid" class="tv-btn" aria-label="실선" title="실선" aria-pressed="true"><span></span></button>
         <button type="button" data-line-style="dashed" class="tv-btn" aria-label="파선" title="파선" aria-pressed="false"><span></span></button>
         <button type="button" data-line-style="dotted" class="tv-btn" aria-label="점선" title="점선" aria-pressed="false"><span></span></button>
+      </div>
+      <div id="drawingLineWidths" role="group" aria-label="선 굵기">
+        <button type="button" data-line-width="1" class="tv-btn" aria-label="선 굵기 1" title="선 굵기 1" aria-pressed="true"><span style="border-top-width:1px"></span></button>
+        <button type="button" data-line-width="2" class="tv-btn" aria-label="선 굵기 2" title="선 굵기 2" aria-pressed="false"><span style="border-top-width:2px"></span></button>
+        <button type="button" data-line-width="3" class="tv-btn" aria-label="선 굵기 3" title="선 굵기 3" aria-pressed="false"><span style="border-top-width:3px"></span></button>
+        <button type="button" data-line-width="4" class="tv-btn" aria-label="선 굵기 4" title="선 굵기 4" aria-pressed="false"><span style="border-top-width:4px"></span></button>
       </div>
       <div id="extendGroup" class="flex items-center gap-1 sm:border-l sm:pl-1.5 sm:ml-0.5 cj-border">
         <button id="btnStyleExtendLeft" class="tv-btn px-2 h-6" title="왼쪽으로 끝없이 연장">좌측 연장</button>
@@ -2833,7 +2843,7 @@
         if (c.startsWith('theme:') && HEX6.test(theme[c.slice(6)] || '')) return theme[c.slice(6)];
         return HEX6.test(c) ? c : theme.priceTagText;
       }
-      const DRAWING_STYLE_KEYS = ['color', 'textColor', 'lineStyle', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
+      const DRAWING_STYLE_KEYS = ['color', 'textColor', 'lineStyle', 'lineWidth', 'lineTransparency', 'extendLeft', 'extendRight', 'fill', 'levels'];
       const drawingStyles = loadJson('cj_drawing_styles', {});
       // 고른 작도의 모양을 그 도구의 마지막 설정으로 기억
       function rememberDrawingStyle() {
@@ -2954,6 +2964,19 @@
 
       function drawingLineStyle(d) {
         return DRAWING_LINE_DASHES.has(d.lineStyle) ? d.lineStyle : 'solid';
+      }
+      // 선 굵기 단계 1~4. 1은 원래 굵기(0.9px), 2~4는 그 px
+      function drawingLineWidthLevel(d) {
+        return [1, 2, 3, 4].includes(d.lineWidth) ? d.lineWidth : 1;
+      }
+      function drawingLineWidth(d) {
+        const level = drawingLineWidthLevel(d);
+        return level === 1 ? 0.9 : level;
+      }
+      // 굵은 선은 파선·점선 간격도 굵기만큼 늘림
+      function drawingDash(d, style) {
+        const w = drawingLineWidth(d);
+        return DRAWING_LINE_DASHES.get(style).map(v => v * Math.max(1, w));
       }
 
       function getFibRetracementLines(d, pane, range, chartW) {
@@ -4057,11 +4080,12 @@
         ctx.save();
         ctx.strokeStyle = strokeColor;
         ctx.fillStyle = strokeColor;
-        ctx.lineWidth = isSelected || isHovered ? 1.1 : 0.9;
+        const lineWidth = drawingLineWidth(d);
+        ctx.lineWidth = lineWidth + (isSelected || isHovered ? 0.2 : 0);
         const useLine = key => { ctx.globalAlpha = 1 - drawingLineTransparency(d, key) / 100; };
         useLine(d.type === 'channel' ? 'base' : '0');
         const lineStyle = drawingLineStyle(d);
-        ctx.setLineDash(DRAWING_LINE_DASHES.get(lineStyle));
+        ctx.setLineDash(drawingDash(d, lineStyle));
         if (lineStyle === 'dotted') ctx.lineCap = 'round';
 
         if (d.type === 'hline' && d.points.length >= 1) {
@@ -4092,9 +4116,9 @@
             }
             useLine('mid');
             ctx.strokeStyle = strokeColor;
-            ctx.lineWidth = 0.75;
+            ctx.lineWidth = 0.75 * Math.max(1, lineWidth); // 가운데 점선도 굵기에 맞춤
             ctx.lineCap = 'round';
-            ctx.setLineDash(DRAWING_LINE_DASHES.get('dotted'));
+            ctx.setLineDash(drawingDash(d, 'dotted'));
             ctx.beginPath();
             ctx.moveTo(e.ax, e.ay + dyOff / 2);
             ctx.lineTo(e.bx, e.by + dyOff / 2);
@@ -6131,6 +6155,13 @@
         const canExtend = EXTENDABLE.includes(d.type);
         const canFill = isFibCh || ['channel', 'rect', 'circle'].includes(d.type);
         const hasLineStyle = d.type !== 'measure' && d.type !== 'memo';
+        // 선 굵기: 선이 있는 모든 작도 (메모는 선 없이 채운 말풍선이라 제외)
+        document.getElementById('drawingLineWidths').classList.toggle('hidden', d.type === 'memo');
+        document.querySelectorAll('[data-line-width]').forEach(btn => {
+          const active = Number(btn.dataset.lineWidth) === drawingLineWidthLevel(d);
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
         const memoInput = document.getElementById('drawingMemoText');
         memoInput.classList.toggle('hidden', d.type !== 'memo');
         textColorBtn.classList.toggle('hidden', d.type !== 'memo');
@@ -6408,6 +6439,16 @@
           const d = state.drawings.find(x => x.id === state.selectedDrawingId);
           if (!d || d.type === 'measure') return;
           d.lineStyle = btn.dataset.lineStyle;
+          saveDrawings(); updateDrawingStyleBar(); scheduleRender();
+        };
+      });
+
+      document.querySelectorAll('[data-line-width]').forEach(btn => {
+        btn.onclick = () => {
+          const d = state.drawings.find(x => x.id === state.selectedDrawingId);
+          if (!d || d.type === 'memo') return;
+          const level = Number(btn.dataset.lineWidth);
+          if (level === 1) delete d.lineWidth; else d.lineWidth = level;
           saveDrawings(); updateDrawingStyleBar(); scheduleRender();
         };
       });
