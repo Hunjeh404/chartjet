@@ -4127,9 +4127,10 @@
         } else if (d.type === 'fibchannel' && d.points.length >= 2) {
           if (d.points.length === 2) {
             ctx.setLineDash([4, 3]);
+            const e = extendSeg(indexToX(d.points[0].index), priceToY(d.points[0].price, pane, range), indexToX(d.points[1].index), priceToY(d.points[1].price, pane, range), d, chartW);
             ctx.beginPath();
-            ctx.moveTo(indexToX(d.points[0].index), priceToY(d.points[0].price, pane, range));
-            ctx.lineTo(indexToX(d.points[1].index), priceToY(d.points[1].price, pane, range));
+            ctx.moveTo(e.ax, e.ay);
+            ctx.lineTo(e.bx, e.by);
             ctx.stroke(); ctx.setLineDash([]);
           } else if (d.points.length === 3) {
             const levels = [...(d.levels || DEFAULT_FIB_CHANNEL_LEVELS)].sort((a, b) => a - b);
@@ -5566,13 +5567,16 @@
             let dIdx = xToIndex(mx) - index;
             let dPrice = yToPrice(my, mainPane, range) - price;
             if (state.magnetMode) {
-              const anchor = origPoints[0];
-              const proposed = { index: anchor.index + dIdx, price: anchor.price + dPrice };
-              const point = snapPointToCandle(indexToX(proposed.index), priceToY(proposed.price, mainPane, range), mainPane, range);
-              if (point.index >= 0 && point.index < state.candles.length) {
-                dIdx = point.index - anchor.index;
-                dPrice = point.price - anchor.price;
+              // 모든 점 중 캔들 값(시고저종)에 가장 가까운 점을 붙임
+              let best = null;
+              for (const anchor of origPoints) {
+                const px = indexToX(anchor.index + dIdx), py = priceToY(anchor.price + dPrice, mainPane, range);
+                const point = snapPointToCandle(px, py, mainPane, range);
+                if (point.index < 0 || point.index >= state.candles.length) continue;
+                const dist = Math.hypot(indexToX(point.index) - px, priceToY(point.price, mainPane, range) - py);
+                if (!best || dist < best.dist) best = { dist, dIdx: point.index - anchor.index, dPrice: point.price - anchor.price };
               }
+              if (best) { dIdx = best.dIdx; dPrice = best.dPrice; }
             }
             d.points = origPoints.map(p => ({ index: p.index + dIdx, price: p.price + dPrice }));
             scheduleRender();
