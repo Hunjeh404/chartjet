@@ -2779,8 +2779,14 @@
       }
 
       // 캔들 순번 ↔ 시각. 캔들 사이·바깥은 비례로 계산해서 다른 봉 주기에서도 같은 시각에 놓임
+      // 캔들 바깥은 불러온 캔들의 평균 간격으로 계산 (일봉은 주말·휴장일이 빠져 하루보다 김)
+      function barStepMs() {
+        const c = state.candles, n = c.length;
+        const avg = n > 1 ? (c[n - 1].time - c[0].time) / (n - 1) : NaN;
+        return avg > 0 ? avg : (TF_MS[state.timeframe] || 3600000);
+      }
       function indexToTime(idx) {
-        const c = state.candles, n = c.length, step = TF_MS[state.timeframe] || 3600000;
+        const c = state.candles, n = c.length, step = barStepMs();
         if (!n || !Number.isFinite(idx)) return NaN;
         if (idx <= 0) return c[0].time + idx * step;
         if (idx >= n - 1) return c[n - 1].time + (idx - (n - 1)) * step;
@@ -2788,7 +2794,7 @@
         return c[i].time + (idx - i) * (c[i + 1].time - c[i].time);
       }
       function timeToIndex(time) {
-        const c = state.candles, n = c.length, step = TF_MS[state.timeframe] || 3600000;
+        const c = state.candles, n = c.length, step = barStepMs();
         if (!n || !Number.isFinite(time)) return NaN;
         let idx;
         if (time <= c[0].time) idx = (time - c[0].time) / step;
