@@ -5672,6 +5672,7 @@
       let loupeActive = false;
       let touchState = null;
       let touchCursor = null; // 모바일 작도 십자선 자리
+      let inspectCursor = null; // 롱탭으로 띄운 뒤 손을 떼도 남아 있는 십자선 자리 (끌면 이동, 짧게 탭하면 닫힘)
       let lastChartTap = null;
 
       function showLoupe(on) {
@@ -5722,6 +5723,12 @@
           setUiDim(true);
           return;
         }
+        // 남아 있는 십자선: 차트 어디서든 끄는 만큼 따라 움직임
+        if (inspectCursor && mainPane && p.x < getChartWidth()) {
+          touchState = { mode: 'inspectMove', start: p, from: { ...inspectCursor }, time: Date.now(), moved: false };
+          state.mouse.inside = true;
+          return;
+        }
         const area = isTimeAxisPoint(p) ? 'time-axis' : isPriceAxisPoint(p) ? 'price-axis' : isEmptyPlotPoint(p, true) ? 'plot' : null;
         touchState = { mode: 'pointer', tap: area ? { ...p, area, time: Date.now() } : null };
         if (!area) lastChartTap = null;
@@ -5760,6 +5767,17 @@
           scheduleRender();
           return;
         }
+        if (touchState.mode === 'inspectMove') {
+          const dx = p.x - touchState.start.x, dy = p.y - touchState.start.y;
+          if (Math.hypot(dx, dy) > 8) touchState.moved = true;
+          inspectCursor = {
+            x: Math.max(0, Math.min(getChartWidth() - 1, touchState.from.x + dx)),
+            y: Math.max(0, Math.min(state.layout.height - state.layout.bottomAxisHeight - 1, touchState.from.y + dy))
+          };
+          state.mouse.x = inspectCursor.x; state.mouse.y = inspectCursor.y;
+          scheduleRender();
+          return;
+        }
         if (touchState.longPress && Math.hypot(p.x - touchState.start.x, p.y - touchState.start.y) > 8) {
           clearTimeout(touchState.longPress);
           touchState.longPress = 0;
@@ -5792,6 +5810,12 @@
             pointerDown(touchCursor.x, touchCursor.y, true, true);
           }
           lastChartTap = null;
+        } else if (touchState?.mode === 'inspect') {
+          if (!cancelled) inspectCursor = { x: state.mouse.x, y: state.mouse.y };
+        } else if (touchState?.mode === 'inspectMove') {
+          // 끌지 않고 짧게 탭하면 십자선을 닫음
+          if (!cancelled && !touchState.moved && Date.now() - touchState.time < 350 && !e.touches.length) inspectCursor = null;
+          lastChartTap = null;
         } else if (touchState?.mode === 'pointer') {
           pointerUp();
           const tap = touchState.tap;
@@ -5822,6 +5846,7 @@
           state.mouse.inside = false;
           state.hoveredDrawingId = null;
           setUiDim(false);
+          if (inspectCursor) { state.mouse.x = inspectCursor.x; state.mouse.y = inspectCursor.y; state.mouse.inside = true; }
           scheduleRender();
           showTouchCursor(); // 작도 도구가 켜져 있으면 십자선은 계속 보임
         }
@@ -5910,6 +5935,7 @@
         }
         state.activeTool = tool;
         state.draftDrawing = null;
+        if (tool !== 'crosshair') inspectCursor = null;
         if (COMPACT_RAIL && tool !== 'crosshair') {
           recentTools = [tool, ...recentTools.filter(t => t !== tool)].slice(0, 3);
           safeStorage.set('cj_recent_tools', JSON.stringify(recentTools));
